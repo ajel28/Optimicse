@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Log in or create your OptimiCSe athlete account.">
+  <title>Account | OptimiCSe</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="account.css">
+</head>
+<body class="account-page">
+  <main class="account-layout">
+    <section class="account-intro" aria-labelledby="account-title">
+      <a class="brand" href="index.html" aria-label="OptimiCSe home">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="brand-name">OPTIMI<span>C</span>SE</span>
+      </a>
+      <div class="account-intro-copy">
+        <p class="eyebrow"><span class="eyebrow-dot"></span> Athlete access</p>
+        <h1 id="account-title">Your work.<br>Your <em>edge.</em></h1>
+        <p>Keep your training history, readiness, and next goal in one focused space.</p>
+      </div>
+      <span class="account-coordinate">OPT / 001 / ACCOUNT</span>
+    </section>
+
+    <section class="account-panel" aria-label="Account access">
+      <a class="back-link" href="index.html"><span aria-hidden="true">&#8592;</span> Back home</a>
+      <div class="auth-card">
+        <div class="auth-heading">
+          <p class="section-label">Account access</p>
+          <h2 id="auth-title">Welcome back.</h2>
+          <p id="auth-description">Log in to pick up where you left off.</p>
+        </div>
+
+        <div class="auth-tabs" role="tablist" aria-label="Account actions">
+          <button class="auth-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="login-form" data-mode="login">Log in</button>
+          <button class="auth-tab" type="button" role="tab" aria-selected="false" aria-controls="login-form" data-mode="signup">Create account</button>
+        </div>
+
+        <button class="google-button" id="google-button" type="button"><span class="google-g" aria-hidden="true">G</span> Continue with Google</button>
+        <div class="auth-divider"><span>or use email</span></div>
+
+        <form class="auth-form" id="login-form">
+          <label for="auth-email">Email address</label>
+          <input id="auth-email" name="email" type="email" placeholder="athlete@email.com" autocomplete="email" required>
+          <label for="auth-password">Password</label>
+          <input id="auth-password" name="password" type="password" placeholder="At least 8 characters" minlength="8" autocomplete="current-password" required>
+          <button class="button button--primary auth-submit" type="submit"><span id="submit-label">Log in</span><span aria-hidden="true">&#8594;</span></button>
+          <p class="auth-message" id="auth-message" role="status"></p>
+        </form>
+
+        <p class="auth-legal">By continuing, you agree to the OptimiCSe terms and privacy policy.</p>
+      </div>
+    </section>
+  </main>
+  <script src="account.js"></script>
+</body>
+</html>
