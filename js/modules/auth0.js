@@ -27,13 +27,13 @@
  */
 
 import { createAuth0Client } from "https://esm.sh/@auth0/auth0-spa-js@2";
-import { getState, setState } from "./state.js";
+import { getState, setState, switchUser } from "./state.js";
 
 // ── Configuration ──────────────────────────────────────────────────
 // Replace these with your Auth0 application credentials.
 
 const AUTH0_DOMAIN = "dev-q0ifv2kkqu2dra0z.us.auth0.com";
-const AUTH0_CLIENT_ID = "YOUR_AUTH0_CLIENT_ID";
+const AUTH0_CLIENT_ID = "5LJ4kV7yH3ah3XtnZ3stcnUgzdXboSGt";
 const AUTH0_REDIRECT_URI = window.location.origin + "/#/auth";
 
 // ── Singleton ──────────────────────────────────────────────────────
@@ -96,9 +96,7 @@ export async function logout() {
     },
   });
 
-  // Clear user from app state
-  const state = getState();
-  setState({ ...state, user: null });
+  switchUser(null);
 }
 
 /**
@@ -137,18 +135,24 @@ export async function syncUser() {
 
   if (isAuth) {
     const profile = await auth0.getUser();
-    setState({
-      ...state,
-      user: {
-        email: profile.email || "",
-        name: profile.name || profile.nickname || "",
-        role: profile["https://optimicse.com/role"] || "player",
-        picture: profile.picture || "",
-        sub: profile.sub || "",
-      },
-    });
+    const newUser = {
+      email: profile.email || "",
+      name: profile.name || profile.nickname || "",
+      role: profile["https://optimicse.com/role"] || "player",
+      picture: profile.picture || "",
+      sub: profile.sub || "",
+    };
+
+    // Only switch if the user actually changed
+    if (!state.user || state.user.sub !== newUser.sub) {
+      switchUser(newUser);
+    } else {
+      setState({ ...state, user: newUser });
+    }
   } else {
-    setState({ ...state, user: null });
+    if (state.user) {
+      switchUser(null);
+    }
   }
 }
 

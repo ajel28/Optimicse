@@ -1,0 +1,213 @@
+@import "./variables.css";
+
+/* ── Profile page ──────────────────────────────────── */
+
+.profile-page {
+  margin: 0 auto;
+  max-width: 640px;
+}
+
+.profile-card {
+  padding: var(--space-8);
+}
+
+/* ── Photo section ─────────────────────────────────── */
+
+.profile-photo-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: var(--space-8);
+}
+
+.profile-photo-wrap {
+  position: relative;
+  width: 120px;
+  height: 120px;
+}
+
+.profile-photo {
+  width: 120px;
+  height: 120px;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  border: 2px solid var(--purple-2);
+  box-shadow: var(--shadow-glow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--purple-overlay-dark);
+}
+
+.profile-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-initial {
+  color: var(--purple-2);
+  font: 600 40px var(--font-sans);
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.profile-photo-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-full);
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--transition-base);
+}
+
+.profile-photo-overlay span {
+  color: var(--text);
+  font: 500 var(--text-xs) var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.profile-photo-wrap:hover .profile-photo-overlay {
+  opacity: 1;
+}
+
+.profile-remove-photo {
+  margin-top: var(--space-3);
+  font-size: var(--text-xs);
+}
+
+/* ── Form ──────────────────────────────────────────── */
+
+.profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.profile-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.profile-section .eyebrow {
+  margin-bottom: var(--space-1);
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-5);
+}
+
+.profile-grid .form-field:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.profile-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.profile-actions .button {
+  min-width: 160px;
+  justify-content: center;
+}
+
+.profile-actions .form-message {
+  flex: 1;
+}
+
+/* ── Unit toggle ───────────────────────────────────── */
+
+.unit-toggle {
+  display: flex;
+  gap: 0;
+  margin-top: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.unit-option {
+  flex: 1;
+  cursor: pointer;
+}
+
+.unit-option input {
+  display: none;
+}
+
+.unit-option span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2) var(--space-3);
+  font: var(--text-xs) var(--font-mono);
+  color: var(--muted);
+  background: transparent;
+  transition: background var(--transition-fast), color var(--transition-fast);
+  border-right: 1px solid var(--line);
+}
+
+.unit-option:last-child span {
+  border-right: 0;
+}
+
+.unit-option input:checked + span {
+  background: var(--purple-overlay-dark);
+  color: var(--text);
+}
+
+.unit-option:hover span {
+  color: var(--text);
+}
+
+/* ── Field hint ────────────────────────────────────── */
+
+.field-hint {
+  color: var(--muted-2);
+  font: var(--text-xs) var(--font-mono);
+  margin-top: var(--space-1);
+}
+
+/* ── Field textarea ────────────────────────────────── */
+
+.profile-form .field-textarea {
+  min-height: 80px;
+  resize: vertical;
+}
+
+/* ── Mobile ────────────────────────────────────────── */
+
+@media (max-width: 767px) {
+  .profile-card {
+    padding: var(--space-5);
+  }
+
+  .profile-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-photo {
+    width: 100px;
+    height: 100px;
+  }
+
+  .profile-photo-wrap {
+    width: 100px;
+    height: 100px;
+  }
+
+  .profile-initial {
+    font-size: 32px;
+  }
+}

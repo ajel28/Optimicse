@@ -5,8 +5,9 @@ import { renderTracker } from "./renderers/tracker.js";
 import { renderDevelopment } from "./renderers/development.js";
 import { renderPlanner } from "./renderers/planner.js";
 import { renderInsights } from "./renderers/insights.js";
+import { renderProfile } from "./renderers/profile.js";
 import { bindEvents } from "./events.js";
-import { button } from "./utils.js";
+import { button, esc } from "./utils.js";
 
 const app = document.querySelector("#app");
 const nav = document.querySelector("#main-nav");
@@ -19,6 +20,7 @@ const routes = {
   development: renderDevelopment,
   planner: renderPlanner,
   insights: renderInsights,
+  profile: renderProfile,
 };
 
 let currentRoute = null;
@@ -55,20 +57,51 @@ export function route() {
 
 function updateNavigation(activeRoute) {
   const state = getState();
-  const authLink = nav.querySelector("[data-route='auth']");
+  let authLink = nav.querySelector("[data-route='auth']");
+  const avatarWrap = nav.querySelector(".nav-avatar-wrap");
+
+  // If logged out but avatar is still in DOM, restore the auth link
+  if (!state.user && avatarWrap) {
+    avatarWrap.remove();
+    // Insert a fresh auth link
+    const insertTarget = nav.querySelector(".menu-button") || nav.lastElementChild;
+    const newLink = document.createElement("a");
+    newLink.href = "#/auth";
+    newLink.dataset.route = "auth";
+    newLink.className = "nav-account";
+    newLink.textContent = "Log in / Sign up";
+    nav.insertBefore(newLink, insertTarget);
+    authLink = newLink;
+  }
 
   nav.querySelectorAll("[data-route]").forEach((link) => {
     link.classList.toggle("is-active", link.dataset.route === activeRoute);
   });
 
-  if (authLink) {
-    if (state.user) {
-      authLink.textContent = state.user.name?.split(" ")[0] || "Account";
-      authLink.href = "#/auth";
-    } else {
-      authLink.textContent = "Log in / Sign up";
-      authLink.href = "#/auth";
-    }
+  if (authLink && state.user && !avatarWrap) {
+    const p = state.profile || {};
+    const initial = (p.firstName || state.user.name || state.user.email || "?").charAt(0).toUpperCase();
+    const photo = p.photo || "";
+    const firstName = p.firstName || state.user.name?.split(" ")[0] || state.user.email?.split("@")[0] || "Account";
+
+    authLink.outerHTML = `
+      <div class="nav-avatar-wrap" id="nav-avatar-wrap">
+        <button class="nav-avatar" id="nav-avatar" type="button" aria-label="Account menu" aria-expanded="false">
+          ${photo
+            ? `<img src="${esc(photo)}" alt="${esc(firstName)}" referrerpolicy="no-referrer">`
+            : `<span>${esc(initial)}</span>`
+          }
+        </button>
+        <div class="nav-dropdown" id="nav-dropdown" role="menu" hidden>
+          <div class="nav-dropdown-header">
+            <strong>${esc(firstName)}</strong>
+            <span class="badge">${esc(state.user.role || "player")}</span>
+          </div>
+          <div class="nav-dropdown-divider"></div>
+          <a class="nav-dropdown-item" href="#/profile" role="menuitem">Profile</a>
+          <button class="nav-dropdown-item nav-dropdown-danger" id="nav-logout" type="button" role="menuitem">Log out</button>
+        </div>
+      </div>`;
   }
 }
 

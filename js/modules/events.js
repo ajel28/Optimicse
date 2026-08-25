@@ -5,8 +5,8 @@
  */
 
 import { navigate, showToast } from "./router.js";
-import { getState, setState, SPORTS } from "./state.js";
-import { debounce } from "./utils.js";
+import { getState, setState, switchUser, SPORTS } from "./state.js";
+import { debounce, esc } from "./utils.js";
 import { validateField, validateForm, clearFormErrors } from "./validation.js";
 import { changeMonth } from "./renderers/tracker.js";
 import { computeLoad } from "./load.js";
@@ -46,6 +46,46 @@ export function bindEvents(route) {
     });
   }
 
+  // Global nav avatar dropdown
+  const navAvatar = document.querySelector("#nav-avatar");
+  const navDropdown = document.querySelector("#nav-dropdown");
+  const navLogout = document.querySelector("#nav-logout");
+
+  if (navAvatar && navDropdown) {
+    const toggleDropdown = (e) => {
+      e.stopPropagation();
+      const isOpen = !navDropdown.hidden;
+      navDropdown.hidden = isOpen;
+      navAvatar.setAttribute("aria-expanded", String(!isOpen));
+    };
+
+    const closeDropdown = () => {
+      navDropdown.hidden = true;
+      navAvatar.setAttribute("aria-expanded", "false");
+    };
+
+    navAvatar.addEventListener("click", toggleDropdown);
+    document.addEventListener("click", closeDropdown);
+    navDropdown.addEventListener("click", (e) => e.stopPropagation());
+
+    cleanupFunctions.push(() => {
+      navAvatar.removeEventListener("click", toggleDropdown);
+      document.removeEventListener("click", closeDropdown);
+    });
+  }
+
+  if (navLogout) {
+    const handleNavLogout = async () => {
+      const state = getState();
+      switchUser(null);
+      await auth0Logout();
+      showToast("Signed out");
+      navigate("home");
+    };
+    navLogout.addEventListener("click", handleNavLogout);
+    cleanupFunctions.push(() => navLogout.removeEventListener("click", handleNavLogout));
+  }
+
   // Route-specific event handlers
   switch (route) {
     case "tracker":
@@ -63,8 +103,10 @@ export function bindEvents(route) {
     case "insights":
       bindInsightsEvents(cleanupFunctions);
       break;
+    case "profile":
+      bindProfileEvents(cleanupFunctions);
+      break;
     case "home":
-      // Home page has minimal interactivity
       break;
   }
 
@@ -364,6 +406,7 @@ function bindAuthEvents(cleanupFunctions) {
   // Logout button
   if (logoutBtn) {
     const handleLogout = async () => {
+      switchUser(null);
       await auth0Logout();
       showToast("Signed out");
       navigate("auth");
@@ -456,11 +499,7 @@ function bindAuthEvents(cleanupFunctions) {
         };
         localStorage.setItem("optimicse-accounts", JSON.stringify(accounts));
 
-        const state = getState();
-        setState({
-          ...state,
-          user: { email, role, name: formData.get("name") || "" },
-        });
+        switchUser({ email, role, name: formData.get("name") || "" });
 
         if (authMessage) {
           authMessage.textContent = "Account created. Welcome!";
@@ -477,14 +516,10 @@ function bindAuthEvents(cleanupFunctions) {
         }
 
         const account = accounts[email];
-        const state = getState();
-        setState({
-          ...state,
-          user: {
-            email,
-            role: account.role || "player",
-            name: account.name || "",
-          },
+        switchUser({
+          email,
+          role: account.role || "player",
+          name: account.name || "",
         });
 
         if (authMessage) {
@@ -507,6 +542,7 @@ function bindInsightsEvents(cleanupFunctions) {
 
   if (logoutButton) {
     const handleLogout = async () => {
+      switchUser(null);
       await auth0Logout();
       showToast("Signed out");
       navigate("auth");
@@ -514,5 +550,180 @@ function bindInsightsEvents(cleanupFunctions) {
 
     logoutButton.addEventListener("click", handleLogout);
     cleanupFunctions.push(() => logoutButton.removeEventListener("click", handleLogout));
+  }
+}
+
+function bindProfileEvents(cleanupFunctions) {
+  const profileForm = document.querySelector("#profile-form");
+  const photoInput = document.querySelector("#photo-input");
+  const photoPreview = document.querySelector("#profile-photo-preview");
+  const removePhoto = document.querySelector("#remove-photo");
+  const photoMessage = document.querySelector("#photo-message");
+  const profileMessage = document.querySelector("#profile-message");
+  const bioTextarea = document.querySelector("#pf-bio");
+
+  // Photo upload
+  if (photoInput) {
+    const handlePhoto = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      const validTypes = ["image/jpeg", "image/png", "image/webp"];
+      if (!validTypes.includes(file.type)) {
+        if (photoMessage) {
+          photoMessage.textContent = "Please upload a JPG, PNG, or WebP image";
+          photoMessage.className = "form-message error";
+        }
+        photoInput.value = "";
+        return;
+      }
+
+      if (file.size > 5 * 1024 * 1024) {
+        if (photoMessage) {
+          photoMessage.textContent = "Image must be under 5 MB";
+          photoMessage.className = "form-message error";
+        }
+        photoInput.value = "";
+        return;
+      }
+
+      if (photoMessage) {
+        photoMessage.textContent = "";
+        photoMessage.className = "form-message";
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result;
+        const state = getState();
+        const profile = { ...(state.profile || {}), photo: dataUrl };
+        setState({ ...state, profile });
+
+        if (photoPreview) {
+          photoPreview.innerHTML = `<img src="${dataUrl}" alt="Profile photo">`;
+        }
+
+        // Add remove button if not present
+        if (!removePhoto) {
+          const wrap = photoPreview.closest(".profile-photo-section");
+          if (wrap) {
+            const btn = document.createElement("button");
+            btn.className = "button button--ghost profile-remove-photo";
+            btn.id = "remove-photo";
+            btn.type = "button";
+            btn.textContent = "Remove photo";
+            wrap.appendChild(btn);
+            btn.addEventListener("click", handleRemovePhoto);
+          }
+        }
+
+        showToast("Photo updated");
+      };
+      reader.readAsDataURL(file);
+    };
+
+    photoInput.addEventListener("change", handlePhoto);
+    cleanupFunctions.push(() => photoInput.removeEventListener("change", handlePhoto));
+  }
+
+  // Photo remove
+  function handleRemovePhoto() {
+    const state = getState();
+    const profile = { ...(state.profile || {}), photo: "" };
+    setState({ ...state, profile });
+
+    if (photoPreview) {
+      const initial = (profile.firstName || state.user?.name || state.user?.email || "?").charAt(0).toUpperCase();
+      photoPreview.innerHTML = `<span class="profile-initial">${esc(initial)}</span>`;
+    }
+
+    const btn = document.querySelector("#remove-photo");
+    if (btn) btn.remove();
+
+    if (photoMessage) {
+      photoMessage.textContent = "";
+      photoMessage.className = "form-message";
+    }
+
+    showToast("Photo removed");
+  }
+
+  if (removePhoto) {
+    removePhoto.addEventListener("click", handleRemovePhoto);
+    cleanupFunctions.push(() => removePhoto.removeEventListener("click", handleRemovePhoto));
+  }
+
+  // Bio character count
+  if (bioTextarea) {
+    const hint = bioTextarea.parentElement.querySelector(".field-hint");
+    const updateCount = () => {
+      if (hint) hint.textContent = `${bioTextarea.value.length}/280`;
+    };
+    bioTextarea.addEventListener("input", updateCount);
+    cleanupFunctions.push(() => bioTextarea.removeEventListener("input", updateCount));
+  }
+
+  // Profile form save
+  if (profileForm) {
+    const handleSave = (e) => {
+      e.preventDefault();
+      clearFormErrors(profileForm);
+
+      const inputs = profileForm.querySelectorAll("[data-validate]");
+      let isValid = true;
+      inputs.forEach((input) => {
+        const rules = input.dataset.validate?.split(",").map((r) => r.trim()) || [];
+        if (rules.length > 0 && !validateField(input, rules)) {
+          isValid = false;
+        }
+      });
+
+      if (!isValid) {
+        if (profileMessage) {
+          profileMessage.textContent = "Please fix the errors above";
+          profileMessage.className = "form-message error";
+        }
+        return;
+      }
+
+      const formData = new FormData(profileForm);
+      const state = getState();
+
+      const profile = {
+        ...(state.profile || {}),
+        firstName: formData.get("firstName") || "",
+        lastName: formData.get("lastName") || "",
+        dob: formData.get("dob") || "",
+        sport: formData.get("sport") || state.selectedSport,
+        position: formData.get("position") || "",
+        height: formData.get("height") || "",
+        heightUnit: formData.get("heightUnit") || "cm",
+        weight: formData.get("weight") || "",
+        weightUnit: formData.get("weightUnit") || "kg",
+        dominant: formData.get("dominant") || "",
+        organization: formData.get("organization") || "",
+        sportsCoached: formData.get("sportsCoached") || "",
+        bio: formData.get("bio") || "",
+      };
+
+      setState({ ...state, profile });
+
+      if (profileMessage) {
+        profileMessage.textContent = "Profile saved";
+        profileMessage.className = "form-message success";
+      }
+
+      showToast("Profile saved");
+
+      setTimeout(() => {
+        if (profileMessage) {
+          profileMessage.textContent = "";
+          profileMessage.className = "form-message";
+        }
+      }, 3000);
+    };
+
+    profileForm.addEventListener("submit", handleSave);
+    cleanupFunctions.push(() => profileForm.removeEventListener("submit", handleSave));
   }
 }

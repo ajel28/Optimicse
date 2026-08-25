@@ -75,55 +75,85 @@ const AREA_GROUPS = {
 
 const defaultState = {
   user: null,
+  profile: null,
   sessions: [],
   plans: [],
   drills: { saved: [], completed: [] },
   selectedSport: SPORTS[0],
+  calendarMonth: null,
+  calendarYear: null,
 };
 
 let state = { ...defaultState };
 
-/**
- * Initialize state from localStorage with safe defaults
- * Validates stored arrays and falls back to defaults if corrupted
- */
+function userKey(suffix) {
+  const id = state.user?.sub || state.user?.email || "anon";
+  return `optimicse_${suffix}_${btoa(id).replace(/=/g, "")}`;
+}
+
+function safeGet(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (e) {
+    console.error(`Failed to load ${key}:`, e);
+    return fallback;
+  }
+}
+
+function safeSet(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {
+    console.error(`Failed to persist ${key}:`, e);
+  }
+}
+
 function loadState() {
   try {
-    const stored = JSON.parse(
-      localStorage.getItem("optimicse-state") || "{}"
-    );
+    const global = safeGet("optimicse_global", {});
     state = {
       ...defaultState,
-      ...stored,
-      sessions: Array.isArray(stored.sessions) ? stored.sessions : [],
-      plans: Array.isArray(stored.plans) ? stored.plans : [],
-      drills: {
-        ...defaultState.drills,
-        ...(stored.drills || {}),
-        saved: Array.isArray(stored.drills?.saved)
-          ? stored.drills.saved
-          : [],
-        completed: Array.isArray(stored.drills?.completed)
-          ? stored.drills.completed
-          : [],
-      },
-    };
-  } catch (e) {
-    console.error("Failed to load state from localStorage:", e);
-    state = {
-      ...defaultState,
+      ...global,
+      user: global.user || null,
+      profile: null,
+      sessions: [],
+      plans: [],
       drills: { saved: [], completed: [] },
     };
+
+    if (state.user) {
+      loadUserData();
+    }
+  } catch (e) {
+    console.error("Failed to load state:", e);
+    state = { ...defaultState };
   }
   return state;
 }
 
-function persist() {
-  try {
-    localStorage.setItem("optimicse-state", JSON.stringify(state));
-  } catch (e) {
-    console.error("Failed to persist state:", e);
-  }
+function loadUserData() {
+  if (!state.user) return;
+
+  state.profile = safeGet(userKey("profile"), null);
+  state.sessions = safeGet(userKey("sessions"), []);
+  state.plans = safeGet(userKey("plans"), []);
+  state.drills = safeGet(userKey("drills"), { saved: [], completed: [] });
+  state.selectedSport = safeGet(userKey("sport"), SPORTS[0]);
+  state.calendarMonth = safeGet(userKey("calMonth"), null);
+  state.calendarYear = safeGet(userKey("calYear"), null);
+}
+
+function saveUserData() {
+  if (!state.user) return;
+
+  safeSet(userKey("profile"), state.profile);
+  safeSet(userKey("sessions"), state.sessions);
+  safeSet(userKey("plans"), state.plans);
+  safeSet(userKey("drills"), state.drills);
+  safeSet(userKey("sport"), state.selectedSport);
+  safeSet(userKey("calMonth"), state.calendarMonth);
+  safeSet(userKey("calYear"), state.calendarYear);
 }
 
 function getState() {
@@ -132,12 +162,37 @@ function getState() {
 
 function setState(newState) {
   state = { ...state, ...newState };
-  persist();
+  safeSet("optimicse_global", {
+    user: state.user,
+  });
+  if (state.user) {
+    saveUserData();
+  }
 }
 
 function resetState() {
+  if (state.user) {
+    saveUserData();
+  }
   state = { ...defaultState };
-  persist();
+}
+
+function switchUser(newUser) {
+  if (state.user) {
+    saveUserData();
+  }
+  state = {
+    ...defaultState,
+    user: newUser,
+    profile: null,
+    sessions: [],
+    plans: [],
+    drills: { saved: [], completed: [] },
+  };
+  if (newUser) {
+    loadUserData();
+  }
+  safeSet("optimicse_global", { user: newUser });
 }
 
 export {
@@ -146,8 +201,10 @@ export {
   AREA_GROUPS,
   defaultState,
   loadState,
-  persist,
+  loadUserData,
+  saveUserData,
   getState,
   setState,
   resetState,
+  switchUser,
 };
