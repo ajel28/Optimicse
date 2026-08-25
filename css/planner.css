@@ -1,0 +1,136 @@
+@import "./variables.css";
+
+.planner-grid {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(7, 1fr);
+  margin-top: var(--space-6);
+}
+
+.day-cell {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  min-height: 140px;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.day-cell:hover {
+  border-color: var(--purple-2);
+  background: var(--purple-overlay-light);
+  box-shadow: var(--shadow-sm);
+}
+
+.day-cell:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--purple-2), var(--shadow-md);
+}
+
+.day-cell span {
+  font: var(--text-xs) var(--font-mono);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: var(--space-2);
+}
+
+.day-cell strong {
+  font-size: var(--text-4xl);
+  font-weight: 500;
+  letter-spacing: -0.08em;
+  line-height: 1;
+  color: var(--text);
+  margin-bottom: var(--space-2);
+}
+
+.day-cell small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  margin-top: auto;
+}
+
+.day-cell.has-session {
+  border-color: var(--purple-2);
+  background: var(--purple-overlay-medium);
+}
+
+.day-cell.has-session strong {
+  color: var(--purple-2);
+}
+
+.week-tabs {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: var(--space-6);
+  margin-bottom: var(--space-7);
+  overflow-x: auto;
+  padding-bottom: var(--space-1);
+}
+
+.week-tabs .tab {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: var(--text-sm) var(--font-sans);
+  padding: var(--space-2) 0;
+  flex-shrink: 0;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.week-tabs .tab:hover {
+  color: var(--text);
+}
+
+.week-tabs .tab.is-active {
+  border-color: var(--purple-2);
+  color: var(--text);
+}
+
+.week-tabs .tab:focus-visible {
+  outline: none;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-focus);
+}
+
+@media (max-width: 767px) {
+  .planner-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .day-cell {
+    min-height: 105px;
+  }
+
+  .day-cell strong {
+    font-size: var(--text-3xl);
+  }
+
+  .week-tabs {
+    gap: var(--space-4);
+  }
+
+  .week-tabs .tab {
+    font-size: var(--text-xs);
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .planner-grid {
+    grid-template-columns: repeat(7, 1fr);
+  }
+
+  .day-cell {
+    min-height: 120px;
+    padding: var(--space-3);
+  }
+
+  .day-cell strong {
+    font-size: var(--text-3xl);
+  }
+}

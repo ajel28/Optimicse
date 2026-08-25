@@ -1,0 +1,94 @@
+@import "./variables.css";
+
+.development-intro {
+  display: grid;
+  gap: 7vw;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+}
+
+.development-intro h2 {
+  margin: var(--space-6) 0 0;
+}
+
+.drill-section {
+  margin-top: var(--space-20);
+}
+
+.section-bar {
+  margin-bottom: var(--space-7);
+}
+
+.drill-grid {
+  display: grid;
+  gap: var(--space-5);
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: var(--space-8);
+}
+
+.drill-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  transition: border-color var(--transition-base), box-shadow var(--transition-base);
+}
+
+.drill-card:hover {
+  border-color: var(--purple-overlay-hover);
+  box-shadow: var(--shadow-md);
+}
+
+.video-frame {
+  aspect-ratio: 16 / 9;
+  background: var(--video-bg);
+  position: relative;
+}
+
+.video-frame iframe {
+  border: 0;
+  height: 100%;
+  width: 100%;
+}
+
+.drill-body {
+  padding: var(--space-5);
+}
+
+.drill-card h3 {
+  font-size: var(--text-xl);
+  margin: var(--space-5) 0 var(--space-3);
+}
+
+.drill-card p {
+  font-size: var(--text-sm);
+  margin: var(--space-4) 0;
+}
+
+@media (max-width: 767px) {
+  .development-intro {
+    display: block;
+  }
+
+  .development-intro > div:last-child {
+    margin-top: var(--space-7);
+  }
+
+  .area-groups {
+    grid-template-columns: 1fr;
+  }
+
+  .drill-section {
+    margin-top: var(--space-15);
+  }
+
+  .drill-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .drill-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
