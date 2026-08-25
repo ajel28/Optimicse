@@ -32,7 +32,7 @@ import { getState, setState } from "./state.js";
 // ── Configuration ──────────────────────────────────────────────────
 // Replace these with your Auth0 application credentials.
 
-const AUTH0_DOMAIN = "YOUR_AUTH0_DOMAIN.auth0.com";
+const AUTH0_DOMAIN = "dev-q0ifv2kkqu2dra0z.us.auth0.com";
 const AUTH0_CLIENT_ID = "YOUR_AUTH0_CLIENT_ID";
 const AUTH0_REDIRECT_URI = window.location.origin + "/#/auth";
 
