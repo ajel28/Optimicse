@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: optimicse
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    healthCheckTimeout: 100
+    envVars:
+      - key: AUTH0_DOMAIN
+        value: dev-q0ifv2kkqu2dra0z.us.auth0.com
+        sync: false
+      - key: DATABASE_URL
+        sync: false

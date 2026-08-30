@@ -30,11 +30,57 @@ const AUTH0_DOMAIN =
 
 const PORT = process.env.PORT || 3000;
 
+// Optional Postgres for durable storage (Render free/managed DB).
+// Falls back to a JSON file when DATABASE_URL is not set.
+const DATABASE_URL = process.env.DATABASE_URL || "";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEBROOT = path.resolve(__dirname, "..");
 const DATA_FILE = path.join(__dirname, "data.json");
 
-// ── Data store (simple JSON file, one record per user) ─────────────
+// ── Data store ──────────────────────────────────────────────────────
+// Two backends:
+//   1. Postgres (when DATABASE_URL is set) — durable across deploys
+//   2. JSON file (default) — simple local fallback
+
+const usePostgres = Boolean(DATABASE_URL);
+
+// ── Postgres backend ───────────────────────────────────────────────
+
+let pg = null;
+
+async function initPostgres() {
+  const { default: pgModule } = await import("pg");
+  pg = new pgModule.Pool({ connectionString: DATABASE_URL });
+  await pg.query(`
+    CREATE TABLE IF NOT EXISTS user_state (
+      sub        TEXT PRIMARY KEY,
+      data       JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  console.log("Using Postgres storage.");
+}
+
+async function pgGet(sub) {
+  const { rows } = await pg.query(
+    "SELECT data FROM user_state WHERE sub = $1",
+    [sub]
+  );
+  return rows.length ? rows[0].data : null;
+}
+
+async function pgPut(sub, record) {
+  await pg.query(
+    `INSERT INTO user_state (sub, data, updated_at)
+     VALUES ($1, $2, now())
+     ON CONFLICT (sub)
+     DO UPDATE SET data = EXCLUDED.data, updated_at = now()`,
+    [sub, JSON.stringify(record)]
+  );
+}
+
+// ── JSON file backend ───────────────────────────────────────────────
 
 let store = {};
 let storeDirty = false;
@@ -68,6 +114,22 @@ function flushStore() {
   } catch (err) {
     console.error("Failed to persist data:", err);
   }
+}
+
+// ── Unified storage API ─────────────────────────────────────────────
+
+async function getRecord(sub) {
+  if (usePostgres) return await pgGet(sub);
+  return store[sub] || null;
+}
+
+async function putRecord(sub, record) {
+  if (usePostgres) {
+    await pgPut(sub, record);
+    return;
+  }
+  store[sub] = record;
+  scheduleSave();
 }
 
 // Flush pending writes on shutdown
@@ -112,23 +174,36 @@ async function requireAuth(req, res, next) {
 // ── App ─────────────────────────────────────────────────────────────
 
 const app = express();
-app.use(express.json({ limit: "8mb" }));
+// 15 MB limit — profile photos are stored as base64 data URLs
+app.use(express.json({ limit: "15mb" }));
 
-// Never expose the data file (it's under server/)
-app.use("/server", (req, res) => res.status(404).send("Not found"));
+// Never expose server internals / dependencies
+app.use(["/server", "/node_modules", "/.git"], (req, res) =>
+  res.status(404).send("Not found")
+);
+
+// Health check (used by Render to consider the service up)
+app.get("/api/health", (req, res) => {
+  res.json({ ok: true, storage: usePostgres ? "postgres" : "file" });
+});
 
 // ── State API ───────────────────────────────────────────────────────
 
-app.get("/api/state", requireAuth, (req, res) => {
-  const record = store[req.userSub];
-  if (!record) {
-    res.status(404).json({ error: "No data yet" });
-    return;
+app.get("/api/state", requireAuth, async (req, res) => {
+  try {
+    const record = await getRecord(req.userSub);
+    if (!record) {
+      res.status(404).json({ error: "No data yet" });
+      return;
+    }
+    res.json(record);
+  } catch (err) {
+    console.error("GET /api/state failed:", err);
+    res.status(500).json({ error: "Server error" });
   }
-  res.json(record);
 });
 
-app.put("/api/state", requireAuth, (req, res) => {
+app.put("/api/state", requireAuth, async (req, res) => {
   const body = req.body || {};
   if (typeof body !== "object" || Array.isArray(body)) {
     res.status(400).json({ error: "Expected an object" });
@@ -148,9 +223,13 @@ app.put("/api/state", requireAuth, (req, res) => {
     },
   };
 
-  store[req.userSub] = record;
-  scheduleSave();
-  res.json({ ok: true });
+  try {
+    await putRecord(req.userSub, record);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("PUT /api/state failed:", err);
+    res.status(500).json({ error: "Server error" });
+  }
 });
 
 // ── Static SPA ──────────────────────────────────────────────────────
@@ -165,7 +244,21 @@ app.get("*", (req, res, next) => {
 
 // ── Start ───────────────────────────────────────────────────────────
 
-loadStore();
-app.listen(PORT, () => {
-  console.log(`OPTIMICSE running at http://localhost:${PORT}`);
-});
+async function start() {
+  if (usePostgres) {
+    try {
+      await initPostgres();
+    } catch (err) {
+      console.error("Postgres init failed:", err);
+      process.exit(1);
+    }
+  } else {
+    loadStore();
+  }
+
+  app.listen(PORT, () => {
+    console.log(`OPTIMICSE running at http://localhost:${PORT}`);
+  });
+}
+
+start();
