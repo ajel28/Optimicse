@@ -1,0 +1,14 @@
+{
+  "name": "optimicse",
+  "version": "1.0.0",
+  "description": "OPTIMICSE sports performance workspace",
+  "type": "module",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "jose": "^5.9.6"
+  }
+}

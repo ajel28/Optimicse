@@ -185,6 +185,16 @@ export async function syncUser() {
       setState({ ...state, user: newUser });
     }
 
+    // Reconcile with the sync server: remote data wins if present,
+    // otherwise push local state up so other devices can pull it.
+    const { fetchRemoteState, pushCurrentState } = await import("./sync.js");
+    const remote = await fetchRemoteState();
+    if (remote) {
+      setState({ ...getState(), ...remote });
+    } else {
+      pushCurrentState();
+    }
+
     // Clear consumed metadata
     if (meta) {
       try { localStorage.removeItem("optimicse-user-meta"); } catch (_) {}

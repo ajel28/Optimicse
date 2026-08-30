@@ -143,11 +143,14 @@ function loadUserData() {
   state.calendarMonth = safeGet(userKey("calMonth"), null);
   state.calendarYear = safeGet(userKey("calYear"), null);
 
-  // Seed sample data for new users
+  // Seed sample data for new users (only if still empty when it
+  // resolves — a remote sync may have loaded real data in the meantime)
   if (state.sessions.length === 0) {
     import("./sampleData.js").then(({ SAMPLE_SESSIONS }) => {
-      state.sessions = [...SAMPLE_SESSIONS];
-      saveUserData();
+      if (state.sessions.length === 0) {
+        state.sessions = [...SAMPLE_SESSIONS];
+        saveUserData();
+      }
     });
   }
 }
@@ -162,6 +165,11 @@ function saveUserData() {
   safeSet(userKey("sport"), state.selectedSport);
   safeSet(userKey("calMonth"), state.calendarMonth);
   safeSet(userKey("calYear"), state.calendarYear);
+
+  // Mirror to the sync server (cross-device). Loaded lazily to keep
+  // the module graph acyclic. Non-blocking; localStorage is the
+  // offline fallback if the server is unreachable.
+  import("./sync.js").then(({ pushCurrentState }) => pushCurrentState());
 }
 
 function getState() {
