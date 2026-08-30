@@ -101,6 +101,14 @@ export function renderProfile() {
           <div class="profile-section">
             <span class="eyebrow">Personal info</span>
             <div class="profile-grid">
+              <div class="form-field">
+                <label class="field-label" for="pf-username">Username</label>
+                <div class="username-input">
+                  <span class="username-at">@</span>
+                  <input class="field-input" id="pf-username" name="username" placeholder="striker07" autocomplete="off" spellcheck="false" maxlength="20" value="${esc(user.username || p.username || "")}" data-validate="required,username" required>
+                </div>
+                <span class="field-hint" id="pf-username-status" role="status">How the team addresses you</span>
+              </div>
               ${profileField("firstName", "First name", "text", p.firstName, 'autocomplete="given-name"')}
               ${profileField("lastName", "Last name", "text", p.lastName, 'autocomplete="family-name"')}
               ${profileField("dob", "Date of birth", "date", p.dob)}

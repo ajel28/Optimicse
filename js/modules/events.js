@@ -13,6 +13,7 @@ import { renderHeightInputs, cmToFtIn, ftInToCm } from "./renderers/profile.js";
 import { refreshAiInsights } from "./renderers/insights.js";
 import { isNative, pickPhoto } from "./native.js";
 import { computeLoad } from "./load.js";
+import { checkUsername, USERNAME_RE, normalizeUsername } from "./usernames.js";
 import {
   loginWithRedirect,
   logout as auth0Logout,
@@ -21,6 +22,66 @@ import {
   signupWithCredentials,
   saveUserMeta,
 } from "./auth0.js";
+
+/**
+ * Bind a username input to live availability checking.
+ * Shows a hint under the field; exposes `isTaken()` for submit gates.
+ */
+function bindUsernameAvailability(input, statusEl, exclude = "") {
+  if (!input) return { isTaken: () => false };
+  let knownTaken = false;
+
+  const update = async () => {
+    const value = input.value.trim();
+    if (!value) {
+      knownTaken = false;
+      if (statusEl) { statusEl.textContent = ""; statusEl.className = "field-hint"; }
+      return;
+    }
+    if (!USERNAME_RE.test(value)) {
+      knownTaken = false;
+      if (statusEl) { statusEl.textContent = "3\u201320 letters, numbers, . _ -"; statusEl.className = "field-hint"; }
+      return;
+    }
+    if (statusEl) { statusEl.textContent = "Checking\u2026"; statusEl.className = "field-hint"; }
+    const result = await checkUsername(value, exclude);
+    if (result && result.valid) {
+      knownTaken = !result.available;
+      if (statusEl) {
+        statusEl.textContent = result.available ? "\u2713 available" : "That username is taken";
+        statusEl.className = result.available ? "field-hint is-ok" : "field-hint is-error";
+      }
+    }
+  };
+
+  const debounced = debounce(update, 400);
+  const onInput = () => debounced();
+  const onBlur = () => { debounced.cancel ? debounced.cancel() : null; update(); };
+  input.addEventListener("input", onInput);
+  input.addEventListener("blur", onBlur);
+  return {
+    isTaken: () => knownTaken,
+    destroy: () => {
+      input.removeEventListener("input", onInput);
+      input.removeEventListener("blur", onBlur);
+    },
+  };
+}
+
+function setFieldInputError(input, message) {
+  if (!input) return;
+  input.setAttribute("aria-invalid", "true");
+  let errorDisplay =
+    input.nextElementSibling && input.nextElementSibling.classList.contains("input-error")
+      ? input.nextElementSibling
+      : null;
+  if (!errorDisplay) {
+    errorDisplay = document.createElement("div");
+    errorDisplay.className = "input-error";
+    input.parentNode.insertBefore(errorDisplay, input.nextSibling);
+  }
+  errorDisplay.textContent = message;
+}
 
 export function bindEvents(route) {
   const cleanupFunctions = [];
@@ -495,7 +556,7 @@ function bindAuthEvents(cleanupFunctions) {
           return;
         }
         const account = accounts[email];
-        switchUser({ email, role: account.role || "player", name: account.name || "" });
+        switchUser({ email, role: account.role || "player", name: account.name || "", username: account.username || "", sport: account.sports || "" });
         if (msg) { msg.textContent = "Welcome back!"; msg.className = "form-message success"; }
         setTimeout(() => navigate("profile"), 800);
       }
@@ -506,9 +567,24 @@ function bindAuthEvents(cleanupFunctions) {
 
   // ── Signup form (creates Auth0 account, then redirects) ────
   if (signupForm) {
+    const usernameInput = signupForm.querySelector("#auth-username");
+    const usernameStatus = signupForm.querySelector("#auth-username-status");
+    const availability = bindUsernameAvailability(usernameInput, usernameStatus);
+
     const handleSubmit = async (e) => {
       e.preventDefault();
       clearFormErrors(signupForm);
+
+      const username = normalizeUsername(usernameInput?.value || "");
+      if (username && availability.isTaken()) {
+        setFieldInputError(usernameInput, "That username is already taken");
+        const msg = signupForm.querySelector("#auth-message");
+        if (msg) {
+          msg.textContent = "Pick a username that isn't taken.";
+          msg.className = "form-message error";
+        }
+        return;
+      }
 
       const inputs = signupForm.querySelectorAll("[data-validate]");
       let isValid = true;
@@ -533,6 +609,7 @@ function bindAuthEvents(cleanupFunctions) {
 
           saveUserMeta({
             name: formData.get("name") || "",
+            username,
             sport: formData.get("sports") || "",
             role: formData.get("role") || "player",
           });
@@ -547,9 +624,9 @@ function bindAuthEvents(cleanupFunctions) {
             return;
           }
           const role = formData.get("role") || "player";
-          accounts[email] = { password, role, name: formData.get("name") || "", sports: formData.get("sports") || "", createdAt: new Date().toISOString() };
+          accounts[email] = { password, role, name: formData.get("name") || "", username, sports: formData.get("sports") || "", createdAt: new Date().toISOString() };
           localStorage.setItem("optimicse-accounts", JSON.stringify(accounts));
-          switchUser({ email, role, name: formData.get("name") || "" });
+          switchUser({ email, role, name: formData.get("name") || "", username, sport: formData.get("sports") || "" });
           if (msg) { msg.textContent = "Account created. Welcome!"; msg.className = "form-message success"; }
           setTimeout(() => navigate("profile"), 800);
         }
@@ -562,6 +639,7 @@ function bindAuthEvents(cleanupFunctions) {
     };
     signupForm.addEventListener("submit", handleSubmit);
     cleanupFunctions.push(() => signupForm.removeEventListener("submit", handleSubmit));
+    cleanupFunctions.push(() => availability.destroy());
   }
 }
 
@@ -600,6 +678,13 @@ function bindProfileEvents(cleanupFunctions) {
   const photoMessage = document.querySelector("#photo-message");
   const profileMessage = document.querySelector("#profile-message");
   const bioTextarea = document.querySelector("#pf-bio");
+  const state0 = getState();
+  const usernameInput = profileForm?.querySelector("#pf-username");
+  const usernameStatus = profileForm?.querySelector("#pf-username-status");
+  const usernameAvailability = usernameInput
+    ? bindUsernameAvailability(usernameInput, usernameStatus, state0?.user?.username || state0?.profile?.username || "")
+    : { isTaken: () => false, destroy: () => {} };
+  cleanupFunctions.push(() => usernameAvailability.destroy());
 
   // Photo upload
   const applyPhotoDataUrl = (dataUrl) => {
@@ -813,14 +898,28 @@ function bindProfileEvents(cleanupFunctions) {
 
       const formData = new FormData(profileForm);
       const state = getState();
+
+      const proposedUsername = normalizeUsername(formData.get("username"));
+      const ownUsername = normalizeUsername(state.user?.username || state.profile?.username || "");
+      if (proposedUsername && proposedUsername !== ownUsername && usernameAvailability.isTaken()) {
+        if (profileMessage) {
+          profileMessage.textContent = "That username is taken";
+          profileMessage.className = "form-message error";
+        }
+        return;
+      }
+
       const heightUnit = formData.get("heightUnit") || "cm";
       const height =
         heightUnit === "cm"
           ? formData.get("height") || ""
           : ftInToCm(formData.get("heightFt"), formData.get("heightIn"));
 
+      const username = normalizeUsername(formData.get("username"));
+
       const profile = {
         ...(state.profile || {}),
+        username,
         firstName: formData.get("firstName") || "",
         lastName: formData.get("lastName") || "",
         dob: formData.get("dob") || "",
@@ -836,7 +935,7 @@ function bindProfileEvents(cleanupFunctions) {
         bio: formData.get("bio") || "",
       };
 
-      setState({ ...state, profile });
+      setState({ ...state, profile, user: { ...(state.user || {}), username } });
 
       if (profileMessage) {
         profileMessage.textContent = "Profile saved";

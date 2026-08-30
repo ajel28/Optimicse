@@ -1,5 +1,5 @@
 import { getState, setState } from "../state.js";
-import { esc } from "../utils.js";
+import { esc, displayName } from "../utils.js";
 import {
   loginWithRedirect,
   logout,
@@ -33,7 +33,7 @@ export function renderAuth() {
           }
         </div>
         <span class="eyebrow">Signed in</span>
-        <h2 class="auth-welcome">${esc(user.name || user.email)}</h2>
+        <h2 class="auth-welcome">${esc(displayName(state))}</h2>
         <p class="auth-email">${esc(user.email)}</p>
         <div class="auth-role-badge">${esc(user.role)}</div>
         <div class="auth-actions">
@@ -99,6 +99,11 @@ export function renderAuth() {
       <div id="signup-panel" hidden>
         <form id="auth-form" class="auth-form" novalidate>
           <div class="auth-form-fields">
+            <div class="form-field">
+              <label class="field-label" for="auth-username">Username</label>
+              <input class="field-input" id="auth-username" name="username" placeholder="striker07" autocomplete="off" spellcheck="false" maxlength="20" data-validate="required,username" required>
+              <span class="field-hint" id="auth-username-status" role="status"></span>
+            </div>
             <div class="form-field">
               <label class="field-label" for="auth-email">Email address</label>
               <input class="field-input" id="auth-email" name="email" type="email" placeholder="you@example.com" autocomplete="email" data-validate="required,email" required>

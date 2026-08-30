@@ -49,6 +49,28 @@ export function formatNumber(num, decimals = 1) {
   return Number(num || 0).toFixed(decimals);
 }
 
+/**
+ * The handle to address the player by — their username when set.
+ */
+export function playerHandle(state) {
+  const username =
+    (state?.profile && state.profile.username) ||
+    (state?.user && state.user.username) ||
+    "";
+  return username ? `@${username}` : "";
+}
+
+/**
+ * A friendly display name for the current account:
+ * username first, then full name, then email prefix.
+ */
+export function displayName(state, fallback = "Athlete") {
+  const handle = playerHandle(state);
+  if (handle) return handle;
+  const u = state?.user || {};
+  return u.name || u.email?.split("@")[0] || fallback;
+}
+
 export function sumBy(array, key) {
   return array.reduce((sum, item) => sum + Number(item[key] || 0), 0);
 }

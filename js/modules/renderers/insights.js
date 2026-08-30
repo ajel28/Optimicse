@@ -1,5 +1,5 @@
 import { getState, setState } from "../state.js";
-import { button, esc, emptyState } from "../utils.js";
+import { button, esc, emptyState, displayName } from "../utils.js";
 import { layout } from "../router.js";
 import { computeLoad, loadTier } from "../load.js";
 import { recommendNextSession } from "../nextSession.js";
@@ -28,9 +28,7 @@ function barHeight(load, maxLoad) {
 
 export function renderInsights() {
   const state = getState();
-  const userName = state.user
-    ? state.user.name || state.user.email.split("@")[0]
-    : null;
+  const userName = state.user ? displayName(state) : null;
   const sessions = state.sessions || [];
   const sport = state.selectedSport || "Soccer";
   const sportSessions = sessions.filter((s) => s.sport === sport);

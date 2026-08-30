@@ -172,6 +172,7 @@ export async function syncUser() {
     const newUser = {
       email: profile.email || "",
       name: profile.name || profile.nickname || meta?.name || "",
+      username: meta?.username || "",
       role: profile["https://optimicse.com/role"] || meta?.role || "player",
       sport: meta?.sport || "",
       picture: profile.picture || "",

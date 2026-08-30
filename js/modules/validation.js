@@ -28,6 +28,10 @@ const VALIDATION_RULES = {
     validate: (value) => !value || !isNaN(Date.parse(value)),
     message: "Please enter a valid date",
   },
+  username: {
+    validate: (value) => !value || /^[a-zA-Z0-9._-]{3,20}$/.test(value),
+    message: "3\u201320 letters, numbers, dots, dashes or underscores",
+  },
 };
 
 export function validateField(input, rules = []) {

@@ -132,6 +132,34 @@ async function putRecord(sub, record) {
   scheduleSave();
 }
 
+/**
+ * Check whether a username is already in use by another account.
+ * Usernames are stored in each user's state blob under
+ * `profile.username`. Case-insensitive, trailing/leading whitespace
+ * ignored.
+ */
+async function usernameTaken(name, exclude = "") {
+  const needle = name.toLowerCase();
+  const excluded = exclude.toLowerCase();
+  const skipSelf = (u) =>
+    typeof u === "string" && u.trim().toLowerCase() === excluded;
+  if (usePostgres) {
+    const { rows } = await pg.query(
+      `SELECT 1 FROM user_state
+       WHERE lower(btrim((data->'data'->'profile'->>'username')::text)) = $1
+         AND lower(btrim((data->'data'->'profile'->>'username')::text)) <> $2
+       LIMIT 1`,
+      [needle, excluded]
+    );
+    return rows.length > 0;
+  }
+  return Object.values(store).some((record) => {
+    const u = record?.data?.profile?.username;
+    if (typeof u !== "string" || u.trim().toLowerCase() !== needle) return false;
+    return !skipSelf(u);
+  });
+}
+
 // Flush pending writes on shutdown
 process.on("SIGINT", () => { flushStore(); process.exit(0); });
 process.on("SIGTERM", () => { flushStore(); process.exit(0); });
@@ -185,6 +213,24 @@ app.use(["/server", "/node_modules", "/.git"], (req, res) =>
 // Health check (used by Render to consider the service up)
 app.get("/api/health", (req, res) => {
   res.json({ ok: true, storage: usePostgres ? "postgres" : "file" });
+});
+
+// Username availability — public, no auth. Validates shape before
+// touching the store so the endpoint can double as a format gate.
+app.get("/api/username/:username", async (req, res) => {
+  const name = String(req.params.username || "").trim();
+  const exclude = String(req.query.exclude || "").trim().toLowerCase();
+  if (!/^[a-z0-9._-]{3,20}$/i.test(name)) {
+    res.json({ valid: false, available: false });
+    return;
+  }
+  try {
+    const taken = await usernameTaken(name, exclude);
+    res.json({ valid: true, available: !taken });
+  } catch (err) {
+    console.error("GET /api/username failed:", err);
+    res.status(500).json({ error: "Server error" });
+  }
 });
 
 // ── State API ───────────────────────────────────────────────────────
