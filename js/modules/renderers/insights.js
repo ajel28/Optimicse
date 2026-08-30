@@ -26,6 +26,97 @@ function barHeight(load, maxLoad) {
   return Math.max(4, Math.round((load / maxLoad) * 100)) + "%";
 }
 
+function weekSeries(sessions, now = new Date()) {
+  const end = new Date(now);
+  const day = (end.getDay() + 6) % 7; // Monday start
+  end.setHours(0, 0, 0, 0);
+  end.setDate(end.getDate() - day);
+
+  const weeks = [];
+  for (let i = 7; i >= 0; i--) {
+    const start = new Date(end);
+    start.setDate(start.getDate() - i * 7);
+    const stop = new Date(start);
+    stop.setDate(stop.getDate() + 7);
+    const weekSessions = sessions.filter((s) => {
+      const d = new Date(s.date).getTime();
+      return d >= start.getTime() && d < stop.getTime();
+    });
+    weeks.push({
+      label: i === 0 ? "This wk" : start.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      load: Math.round(
+        weekSessions.reduce((sum, s) => sum + (Number(s.load) || computeLoad(s)), 0)
+      ),
+      sessions: weekSessions.length,
+    });
+  }
+  return weeks;
+}
+
+function weekPlot(weeks) {
+  const W = 760;
+  const H = 250;
+  const PAD_L = 46;
+  const PAD_R = 18;
+  const PAD_T = 30;
+  const PAD_B = 38;
+  const iw = W - PAD_L - PAD_R;
+  const ih = H - PAD_T - PAD_B;
+
+  const maxRaw = Math.max(...weeks.map((w) => w.load), 1);
+  const niceStep = maxRaw <= 2000 ? 500 : maxRaw <= 5000 ? 1000 : 2000;
+  const maxY = Math.max(niceStep, Math.ceil(maxRaw / niceStep) * niceStep);
+  const n = weeks.length;
+  const xAt = (i) => PAD_L + (i * iw) / (n - 1);
+  const yAt = (load) => PAD_T + ih - Math.max(0, Math.min(1, load / maxY)) * ih;
+
+  const coords = weeks.map((w, i) => ({ x: xAt(i), y: yAt(w.load) }));
+  const line = coords
+    .map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+    .join("");
+  const area = `${line}L${xAt(n - 1).toFixed(1)},${(PAD_T + ih).toFixed(1)}L${xAt(0).toFixed(1)},${(PAD_T + ih).toFixed(1)}Z`;
+
+  const ticks = [0.25, 0.5, 0.75, 1].map((f) => ({
+    y: PAD_T + ih - f * ih,
+    v: Math.round(maxY * f),
+  }));
+  const avg = Math.round(weeks.reduce((a, w) => a + w.load, 0) / n);
+
+  return `<svg class="week-plot" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weekly session load plot">
+    <defs>
+      <linearGradient id="weekArea" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" style="stop-color: var(--purple-2); stop-opacity: 0.32"/>
+        <stop offset="100%" style="stop-color: var(--purple-2); stop-opacity: 0.02"/>
+      </linearGradient>
+    </defs>
+    ${ticks
+      .map(
+        (t) => `
+      <line class="plot-grid" x1="${PAD_L}" y1="${t.y.toFixed(1)}" x2="${W - PAD_R}" y2="${t.y.toFixed(1)}"/>
+      <text class="plot-ylabel" x="${PAD_L - 8}" y="${(t.y + 3).toFixed(1)}">${t.v.toLocaleString()}</text>`
+      )
+      .join("")}
+    <path class="plot-area" d="${area}"/>
+    ${avg
+      ? `<line class="plot-avg" x1="${PAD_L}" y1="${yAt(avg).toFixed(1)}" x2="${W - PAD_R}" y2="${yAt(avg).toFixed(1)}"/>
+      <text class="plot-ylabel" x="${W - PAD_R}" y="${(yAt(avg) - 6).toFixed(1)}" text-anchor="end">avg ${avg.toLocaleString()}</text>`
+      : ""}
+    <path class="plot-line" d="${line}"/>
+    ${coords
+      .map((p, i) => {
+        const w = weeks[i];
+        const valY = p.y - 10 < PAD_T ? p.y + 16 : p.y - 10;
+        return `
+      <circle class="plot-point" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4">
+        <title>${esc(w.label)}: ${w.load.toLocaleString()} load across ${w.sessions} session${w.sessions === 1 ? "" : "s"}</title>
+      </circle>
+      <text class="plot-value" x="${p.x.toFixed(1)}" y="${valY.toFixed(1)}">${w.load.toLocaleString()}</text>
+      <text class="plot-xlabel" x="${p.x.toFixed(1)}" y="${H - 12}">${esc(w.label)}</text>`;
+      })
+      .join("")}
+  </svg>`;
+}
+
 export function renderInsights() {
   const state = getState();
   const userName = state.user ? displayName(state) : null;
@@ -39,6 +130,10 @@ export function renderInsights() {
   // Weekly load for bar chart
   const weeklyLoad = rec.weeklyLoad || [];
   const maxWeekLoad = Math.max(...weeklyLoad.map((w) => w.load), 1);
+
+  // Weekly load series for the plot graph (kept separate from the bar chart)
+  const plotWeeks = weekSeries(sportSessions);
+  const plotTotal = plotWeeks.reduce((sum, w) => sum + w.load, 0);
 
   // ACWR color
   const acwrColor =
@@ -186,6 +281,19 @@ export function renderInsights() {
         `).join("")}
       </div>
     </section>` : ""}
+
+    <!-- ── Weekly load plot graph ─────────────────────────── -->
+    <section class="panel weekly-plot-panel">
+      <div class="weekly-plot-head">
+        <div>
+          <span class="eyebrow">Weekly load plot</span>
+          <p class="plot-foot">Total load per week across the last 8 weeks &mdash; hover a point for the session count.</p>
+        </div>
+      </div>
+      ${plotTotal === 0
+        ? `<p class="ai-loading">Log a few sessions and your weekly load will plot itself here.</p>`
+        : weekPlot(plotWeeks)}
+    </section>
 
     ${state.user ? `<div style="margin-top: var(--space-12); text-align: center;"><button class="button button--ghost" id="logout-button" type="button">Log out</button></div>` : ""}`
   );
