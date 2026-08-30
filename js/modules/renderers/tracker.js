@@ -1,7 +1,14 @@
 import { getState, setState, SPORTS } from "../state.js";
-import { button, esc, emptyState, formatDate, sumBy, classNames, parseDateLocal } from "../utils.js";
+import { button, esc, emptyState, formatDate, sumBy, parseDateLocal } from "../utils.js";
 import { layout } from "../router.js";
 import { computeLoad, loadTier } from "../load.js";
+import { findToday, soreRegions, SORENESS_REGIONS } from "../wellness.js";
+
+function wellnessMap() {
+  const map = new Map();
+  (getState().wellness || []).forEach((w) => map.set(w.date, w));
+  return map;
+}
 
 function sessionDay(session) {
   const d = session.date;
@@ -112,10 +119,12 @@ function sessionCardHtml(s) {
 }
 
 function buildDayCell(day) {
+  const well = wellnessMap().get(day.date);
   return `
-    <div class="cal-cell ${!day.isCurrentMonth ? "other-month" : ""} ${day.isToday ? "is-today" : ""} ${day.sessions.length > 0 ? "has-sessions" : ""}" data-date="${day.date}">
+    <div class="cal-cell ${!day.isCurrentMonth ? "other-month" : ""} ${day.isToday ? "is-today" : ""} ${day.sessions.length > 0 ? "has-sessions" : ""} ${well ? "has-wellness" : ""}" data-date="${day.date}">
       <div class="cal-cell-head">
         <span class="cal-date ${day.isToday ? "today-dot" : ""}">${day.display}</span>
+        ${well ? `<span class="wellness-dot" title="Checked in"></span>` : ""}
         ${day.sessions.length > 0 ? `<span class="cal-count">${day.sessions.length}</span>` : ""}
       </div>
       <div class="cal-sessions">
@@ -126,11 +135,13 @@ function buildDayCell(day) {
 }
 
 function buildWeekCell(day) {
+  const well = wellnessMap().get(day.date);
   return `
-    <div class="cal-cell cal-cell--week ${day.isToday ? "is-today" : ""} ${day.sessions.length > 0 ? "has-sessions" : ""}" data-date="${day.date}">
+    <div class="cal-cell cal-cell--week ${day.isToday ? "is-today" : ""} ${day.sessions.length > 0 ? "has-sessions" : ""} ${well ? "has-wellness" : ""}" data-date="${day.date}">
       <div class="week-cell-left">
         <span class="week-cell-name">${day.dayName}</span>
         <span class="cal-date ${day.isToday ? "today-dot" : ""}">${day.display}</span>
+        ${well ? `<span class="wellness-dot" title="Checked in"></span>` : ""}
         ${day.sessions.length > 0 ? `<span class="cal-count">${day.sessions.length}</span>` : ""}
       </div>
       <div class="cal-sessions">
@@ -231,6 +242,7 @@ export function refreshTrackerDay(dateStr) {
   const cell = document.querySelector(`.cal-cell[data-date="${dateStr}"]`);
   if (!cell) return false;
   const sessions = sessionsForSport().filter((s) => sessionDay(s) === dateStr);
+  const well = wellnessMap().get(dateStr);
   const state = getState();
   const now = new Date();
   const calMonth = state.calendarMonth ?? now.getMonth();
@@ -243,9 +255,10 @@ export function refreshTrackerDay(dateStr) {
 
   const day = calDays[0];
   if (day) {
-    cell.className = `cal-cell ${!day.isCurrentMonth ? "other-month" : ""} ${day.isToday ? "is-today" : ""} ${day.sessions.length > 0 ? "has-sessions" : ""} pulse`;
+    cell.className = `cal-cell ${!day.isCurrentMonth ? "other-month" : ""} ${day.isToday ? "is-today" : ""} ${day.sessions.length > 0 ? "has-sessions" : ""} ${well ? "has-wellness" : ""} pulse`;
     cell.innerHTML = `<div class="cal-cell-head">
       <span class="cal-date ${day.isToday ? "today-dot" : ""}">${day.display}</span>
+      ${well ? `<span class="wellness-dot" title="Checked in"></span>` : ""}
       ${day.sessions.length > 0 ? `<span class="cal-count">${day.sessions.length}</span>` : ""}
     </div>
     <div class="cal-sessions">
@@ -290,6 +303,76 @@ export function prependHistoryItem(session) {
     return;
   }
   list.insertAdjacentHTML("afterbegin", historyItemHtml(session));
+}
+
+// ── Daily wellness check-in card ─────────────────────────────────
+
+function sleepPickerHtml(value) {
+  return [1, 2, 3, 4, 5]
+    .map(
+      (n) =>
+        `<button type="button" class="sleep-btn${value === n ? " is-selected" : ""}" data-sleep="${n}" aria-pressed="${value === n}" role="radio">${n}</button>`
+    )
+    .join("");
+}
+
+function sorenessGridHtml(value) {
+  return SORENESS_REGIONS.map((r) => {
+    const level = value?.[r.id] || 0;
+    const labels = ["OK", "Mild", "Sore", "Very sore"];
+    return `<button type="button" class="sore-chip${level ? ` level-${level}` : ""}" data-region="${r.id}" data-level="${level}" aria-pressed="${level > 0}"><span>${esc(r.label)}</span><small>${labels[level]}</small></button>`;
+  }).join("");
+}
+
+function wellnessCardHtml() {
+  const rec = findToday();
+  const editing = !rec || window.__optimicseWellnessEdit === true;
+  if (window.__optimicseWellnessEdit === true) window.__optimicseWellnessEdit = false;
+
+  if (!editing) {
+    const sore = soreRegions(rec);
+    return `<section class="panel wellness-panel">
+      <div class="panel-heading">
+        <div><span class="eyebrow">Daily check-in</span><h2>Checked in</h2></div>
+        <span class="badge">Today</span>
+      </div>
+      <div class="wellness-chips">
+        <span class="wellness-chip"><strong>${rec.sleep}</strong>/5 sleep</span>
+        <span class="wellness-chip"><strong>${rec.energy}</strong>/10 energy</span>
+        <span class="wellness-chip"><strong>${rec.readiness}</strong>/10 readiness</span>
+      </div>
+      ${sore.length ? `<p class="wellness-sore">Flagged: <strong>${esc(sore.join(", "))}</strong></p>` : `<p class="wellness-fresh">No soreness flagged</p>`}
+      <button class="button button--ghost" id="wellness-edit" type="button">Update check-in</button>
+    </section>`;
+  }
+
+  const prev = editing && rec ? rec : null;
+  return `<section class="panel wellness-panel">
+    <div class="panel-heading">
+      <div><span class="eyebrow">Daily check-in</span><h2>${prev ? "Update your check-in" : "How ready are you?"}</h2></div>
+    </div>
+    <form id="wellness-form" class="wellness-form" novalidate>
+      <span class="field-label">Sleep last night</span>
+      <div class="sleep-select" id="w-sleep" role="radiogroup" aria-label="Sleep last night">
+        ${sleepPickerHtml(prev ? prev.sleep : 0)}
+      </div>
+      <label class="field-label" for="w-energy">Energy <output id="w-energy-out">${prev ? prev.energy : 5}</output>/10</label>
+      <input class="wellness-range" id="w-energy" type="range" min="1" max="10" value="${prev ? prev.energy : 5}">
+      <label class="field-label" for="w-readiness">Readiness <output id="w-readiness-out">${prev ? prev.readiness : 5}</output>/10</label>
+      <input class="wellness-range" id="w-readiness" type="range" min="1" max="10" value="${prev ? prev.readiness : 5}">
+      <span class="field-label">Soreness &mdash; tap any area</span>
+      <div class="soreness-grid">${sorenessGridHtml(prev ? prev.soreness : null)}</div>
+      <button class="button button--primary form-submit" id="wellness-submit" type="submit">Save check-in <span>&rarr;</span></button>
+      <div class="form-message" id="wellness-message" role="status"></div>
+    </form>
+  </section>`;
+}
+
+export function pbBannerHtml(broke) {
+  return `<div class="pb-banner" role="status">
+    <strong>New personal best!</strong>
+    <span>${broke.map((b) => `${esc(b.label)} ${esc(b.value)}${b.unit ? " " + esc(b.unit) : ""}`).join(" &middot; ")}</span>
+  </div>`;
 }
 
 export function renderTracker() {
@@ -353,6 +436,8 @@ export function renderTracker() {
       </section>
 
       <div class="tracker-sidebar">
+        ${wellnessCardHtml()}
+
         <section class="panel log-panel">
           <div class="panel-heading">
             <div>

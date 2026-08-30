@@ -707,3 +707,175 @@
     min-height: 80px;
   }
 }
+
+/* ── Daily wellness check-in (B1) ─────────────────────── */
+
+.wellness-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.wellness-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.wellness-chip {
+  background: var(--surface-card, var(--panel));
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  font: var(--text-sm) var(--font-sans);
+  padding: var(--space-1) var(--space-3);
+}
+
+.wellness-chip strong {
+  color: var(--purple-2);
+}
+
+.wellness-sore,
+.wellness-fresh,
+.wellness-hint {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.wellness-sore strong {
+  color: var(--error);
+}
+
+.wellness-hint {
+  font-size: var(--text-xs);
+}
+
+.wellness-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.sleep-select {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.sleep-btn {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  color: var(--muted);
+  cursor: pointer;
+  flex: 1;
+  font: var(--text-sm) var(--font-mono);
+  padding: var(--space-2) 0;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+}
+
+.sleep-btn:hover {
+  border-color: var(--purple-2);
+}
+
+.sleep-btn.is-selected {
+  background: var(--purple-overlay-medium);
+  border-color: var(--purple-2);
+  color: var(--text);
+}
+
+.wellness-range {
+  accent-color: var(--purple-2);
+  width: 100%;
+}
+
+.soreness-grid {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.sore-chip {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.sore-chip span {
+  font-weight: 600;
+}
+
+.sore-chip small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.sore-chip:hover {
+  border-color: var(--purple-2);
+}
+
+.sore-chip.level-1 {
+  background: var(--warning-overlay, rgba(245, 165, 107, 0.15));
+  border-color: var(--orange, #f5a56b);
+}
+
+.sore-chip.level-2,
+.sore-chip.level-3 {
+  background: var(--error-overlay, rgba(239, 68, 68, 0.12));
+  border-color: var(--error);
+}
+
+/* Wellness marker inside calendar cells */
+.cal-cell.has-wellness .cal-cell-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.wellness-dot {
+  background: var(--purple-2);
+  border-radius: 50%;
+  display: inline-block;
+  height: 6px;
+  width: 6px;
+  flex-shrink: 0;
+}
+
+.cal-cell.is-today.has-wellness .wellness-dot {
+  background: var(--orange, #f5a56b);
+}
+
+.week-cell-left .wellness-dot {
+  margin-top: 2px;
+}
+
+/* New personal best banner */
+.pb-banner {
+  align-items: center;
+  background: linear-gradient(90deg, rgba(168, 85, 247, 0.16), rgba(168, 85, 247, 0.06));
+  border: 1px solid var(--purple-2);
+  border-radius: var(--radius-2xl);
+  color: var(--text);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+}
+
+.pb-banner strong {
+  color: var(--purple-2);
+}
+
+.pb-banner span {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

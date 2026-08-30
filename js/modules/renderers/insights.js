@@ -1,10 +1,13 @@
-import { getState, setState } from "../state.js";
-import { button, esc, emptyState, displayName } from "../utils.js";
+import { getState, setState, DRILLS } from "../state.js";
+import { button, esc, emptyState, displayName, formatDate } from "../utils.js";
 import { layout } from "../router.js";
 import { computeLoad, loadTier } from "../load.js";
 import { recommendNextSession } from "../nextSession.js";
 import { getTrainingInsight } from "../ai.js";
 import { parseDateLocal } from "../utils.js";
+import { loadAlert, planVsActual, planPressure, personalBests } from "../alerts.js";
+import { findToday, soreRegions } from "../wellness.js";
+import { planForWeek, activeWeek, PLAN_TYPE } from "./planner.js";
 
 function typeColor(type) {
   if (type === "recovery") return "var(--success)";
@@ -25,6 +28,64 @@ function typeEmoji(type) {
 function barHeight(load, maxLoad) {
   if (!maxLoad) return "4px";
   return Math.max(4, Math.round((load / maxLoad) * 100)) + "%";
+}
+
+function todayWeekday() {
+  return ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date().getDay()];
+}
+
+function planBadgeToday() {
+  const state = getState();
+  const plan = state.plans?.find((p) => p.type === PLAN_TYPE);
+  if (!plan) return "Suggested session";
+  const items = (plan.sessions?.[plan.activeWeek || 1] || []).map((item) =>
+    typeof item === "string" ? { day: item, intensity: "moderate" } : { day: item.day, intensity: item.intensity || "moderate" }
+  );
+  const item = items.find((i) => i.day === todayWeekday());
+  return item ? `${item.intensity} session planned today` : "Suggested session";
+}
+
+// Coach: compare the current week's plan against logged sessions
+function planVsActualSection(sessions) {
+  const state = getState();
+  const plan = state.plans?.find((p) => p.type === PLAN_TYPE);
+  if (!plan || !(plan.sessions?.[plan.activeWeek || 1] || []).length) return "";
+  const { days, summary } = planVsActual(plan, sessions);
+  const pressure = planPressure(plan, sessions);
+  const LABEL = { "on-target": "On target", over: "Ran hot", under: "Ran light", missed: "Missed", upcoming: "Planned" };
+  return `<section class="panel plan-actual-panel">
+    <span class="eyebrow">This week &middot; plan vs actual</span>
+    <h2>${esc(plan.title)}</h2>
+    <div class="plan-actual-grid">
+      ${days.map((d) => `
+        <div class="plan-actual-day is-${d.verdict}">
+          <span class="plan-day-name">${esc(d.day)}</span>
+          <span class="intensity-pill intensity-pill--${esc(d.intensity)}">${esc(d.intensity)}</span>
+          ${d.actual ? `<span class="actual-metric">${esc(d.actual.tier)}<em>${d.actual.load.toLocaleString()}</em></span>` : `<span class="actual-metric">&#8212;</span>`}
+          <em class="verdict-label">${LABEL[d.verdict]}</em>
+        </div>`).join("")}
+    </div>
+    ${summary.planned ? `<p class="plan-actual-foot">${summary.logged} of ${summary.planned} planned days logged${summary.over ? ` &middot; ${summary.over} ran hotter than planned` : ""}${summary.under ? ` &middot; ${summary.under} ran lighter than planned` : ""}${summary.missed ? ` &middot; ${summary.missed} missed` : ""}.</p>` : ""}
+    ${pressure ? `<p class="plan-pressure"><strong>Auto-adjust:</strong> ${esc(pressure)}</p>` : ""}
+  </section>`;
+}
+
+// Personal records, auto-detected from history
+function pbsSection(bests, hasBests) {
+  if (!hasBests) return "";
+  const row = (label, b, unit) =>
+    b
+      ? `<div class="pb-card"><span>${esc(label)}</span><strong>${b.value.toLocaleString()}<small>${esc(unit)}</small></strong><em>${esc(formatDate(b.date))}</em></div>`
+      : "";
+  return `<section class="panel">
+    <span class="eyebrow">Personal bests</span>
+    <div class="pbs-grid">
+      ${row("Top speed", bests.topSpeed, "km/h")}
+      ${row("Distance", bests.distance, "km")}
+      ${row("Sprints", bests.sprints, "reps")}
+      ${row("Session load", bests.load, "")}
+    </div>
+  </section>`;
 }
 
 function weekSeries(sessions, now = new Date()) {
@@ -128,6 +189,20 @@ export function renderInsights() {
   // Next session recommendation
   const rec = recommendNextSession(sportSessions);
 
+  // Today's wellness check-in feeds readiness and the prep card
+  const checkin = findToday();
+  const flaggedSore = soreRegions(checkin);
+
+  // Acute:chronic workload warning (informational, never alarming)
+  const alert = loadAlert(sportSessions);
+
+  // Auto-detected personal records
+  const bests = personalBests(sportSessions);
+  const hasBests = Boolean(bests.topSpeed || bests.distance || bests.sprints || bests.load);
+
+  // What today's plan says (badge on the prep card)
+  const todayPlanBadge = planBadgeToday();
+
   // Weekly load for bar chart
   const weeklyLoad = rec.weeklyLoad || [];
   const maxWeekLoad = Math.max(...weeklyLoad.map((w) => w.load), 1);
@@ -154,6 +229,7 @@ export function renderInsights() {
     else if (rec.acwr < 0.6) readiness += 5;
   }
   if (rec.daysSinceLast !== null && rec.daysSinceLast > 2) readiness += 10;
+  if (checkin) readiness = Math.round(readiness * 0.5 + checkin.readiness * 10 * 0.5);
   readiness = Math.max(40, Math.min(98, readiness));
 
   // Populate the AI panel once the page HTML is in the DOM.
@@ -171,9 +247,18 @@ export function renderInsights() {
       <div class="readiness">
         <span>READINESS</span>
         <strong>${sportSessions.length ? readiness : "&mdash;&mdash;"}<small>%</small></strong>
-        <em>${sportSessions.length ? "Ready to perform" : "Log a session to begin"}</em>
+        <em>${sportSessions.length ? (flaggedSore.length ? "Manage today's load" : readiness >= 85 ? "Well-rested and ready" : "Ready to perform") : "Log a session to begin"}</em>
       </div>
     </section>
+
+    ${alert ? `
+    <section class="panel insight-alert insight-alert--${alert.level}" role="status">
+      <div>
+        <span class="eyebrow">Load warning</span>
+        <p>${esc(alert.message)}</p>
+      </div>
+      <span class="insight-alert-ratio">${alert.ratio.toFixed(1)}x</span>
+    </section>` : ""}
 
     <!-- ── Next session recommendation ────────────────────── -->
     <section class="panel next-session-panel">
@@ -208,15 +293,24 @@ export function renderInsights() {
       </div>
 
       ${rec.drills.length ? `
-      <div class="next-session-drills">
-        <span class="eyebrow">Suggested drills</span>
-        <div class="next-drill-list">
-          ${rec.drills.map((d) => `
-            <div class="next-drill-card">
-              <strong>${esc(d.title)}</strong>
-              <p>${esc(d.reason)}</p>
+      <div class="session-prep">
+        <div class="session-prep-head">
+          <span class="eyebrow">Today's prep</span>
+          <span class="badge">${esc(todayPlanBadge)}</span>
+        </div>
+        <p class="prep-line">Warm up, then sharpen the goal of this session with the focus below${checkin && !flaggedSore.length ? " &mdash; you checked in feeling fresh." : checkin && flaggedSore.length ? " &mdash; adjust intensity around your flagged soreness." : "."}</p>
+        <div class="next-drill-list prep-drill-list">
+          ${rec.drills.map((d) => {
+            const drill = DRILLS.find((x) => x.id === d.id);
+            return `
+            <div class="next-drill-card${drill && drill.video ? " has-video" : ""}">
+              ${drill && drill.video ? `<iframe class="prep-iframe" src="${esc(drill.video)}" title="${esc(drill.title)}" loading="lazy" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>` : ""}
+              <div class="prep-drill-meta">
+                <strong>${esc(d.title)}</strong>
+                <p>${esc(d.reason)}</p>
+              </div>
             </div>
-          `).join("")}
+          `;}).join("")}
         </div>
       </div>` : ""}
 
@@ -295,6 +389,10 @@ export function renderInsights() {
         ? `<p class="ai-loading">Log a few sessions and your weekly load will plot itself here.</p>`
         : weekPlot(plotWeeks)}
     </section>
+
+    ${state.user?.role === "coach" ? planVsActualSection(sportSessions) : ""}
+
+    ${pbsSection(bests, hasBests)}
 
     ${state.user ? `<div style="margin-top: var(--space-12); text-align: center;"><button class="button button--ghost" id="logout-button" type="button">Log out</button></div>` : ""}`
   );

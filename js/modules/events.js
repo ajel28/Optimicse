@@ -8,8 +8,10 @@ import { navigate, showToast } from "./router.js";
 import { getState, setState, switchUser, SPORTS, DRILLS } from "./state.js";
 import { debounce, esc, parseDateLocal } from "./utils.js";
 import { validateField, validateForm, clearFormErrors } from "./validation.js";
-import { changeMonth, refreshTrackerDay, refreshTrackerStats, prependHistoryItem, todayStr, setCalendarView } from "./renderers/tracker.js";
+import { changeMonth, refreshTrackerDay, refreshTrackerStats, prependHistoryItem, todayStr, setCalendarView, pbBannerHtml } from "./renderers/tracker.js";
 import { renderHeightInputs, cmToFtIn, ftInToCm } from "./renderers/profile.js";
+import { saveToday } from "./wellness.js";
+import { newPBs } from "./alerts.js";
 import { refreshAiInsights } from "./renderers/insights.js";
 import { planForWeek, activeWeek } from "./renderers/planner.js";
 import { isNative, pickPhoto } from "./native.js";
@@ -199,6 +201,87 @@ function bindTrackerEvents(cleanupFunctions) {
   const calPrev = document.querySelector("#cal-prev");
   const calNext = document.querySelector("#cal-next");
 
+  function sessionsForPB() {
+    const s = getState();
+    return (s.sessions || []).filter((item) => item.sport === s.selectedSport);
+  }
+
+  // Daily wellness check-in
+  const wellnessForm = document.querySelector("#wellness-form");
+  if (wellnessForm) {
+    const sleepBtns = wellnessForm.querySelectorAll(".sleep-btn");
+    const soreChips = wellnessForm.querySelectorAll(".sore-chip");
+    const energy = wellnessForm.querySelector("#w-energy");
+    const readiness = wellnessForm.querySelector("#w-readiness");
+    const msg = wellnessForm.querySelector("#wellness-message");
+
+    sleepBtns.forEach((btn) => {
+      const handleSleep = () => {
+        sleepBtns.forEach((b) => { b.classList.remove("is-selected"); b.setAttribute("aria-pressed", "false"); });
+        btn.classList.add("is-selected");
+        btn.setAttribute("aria-pressed", "true");
+      };
+      btn.addEventListener("click", handleSleep);
+      cleanupFunctions.push(() => btn.removeEventListener("click", handleSleep));
+    });
+
+    soreChips.forEach((chip) => {
+      const handleSore = () => {
+        const labels = ["OK", "Mild", "Sore", "Very sore"];
+        const level = (Number(chip.dataset.level) + 1) % 4;
+        chip.dataset.level = level;
+        chip.className = `sore-chip${level ? ` level-${level}` : ""}`;
+        chip.setAttribute("aria-pressed", String(level > 0));
+        const small = chip.querySelector("small");
+        if (small) small.textContent = labels[level];
+      };
+      chip.addEventListener("click", handleSore);
+      cleanupFunctions.push(() => chip.removeEventListener("click", handleSore));
+    });
+
+    const syncOutput = (input, outId) => {
+      const out = wellnessForm.querySelector(outId);
+      if (out) out.textContent = input.value;
+    };
+    if (energy) {
+      const handleEnergy = () => syncOutput(energy, "#w-energy-out");
+      energy.addEventListener("input", handleEnergy);
+      cleanupFunctions.push(() => energy.removeEventListener("input", handleEnergy));
+    }
+    if (readiness) {
+      const handleReadiness = () => syncOutput(readiness, "#w-readiness-out");
+      readiness.addEventListener("input", handleReadiness);
+      cleanupFunctions.push(() => readiness.removeEventListener("input", handleReadiness));
+    }
+
+    const handleWellnessSubmit = (e) => {
+      e.preventDefault();
+      const sleepBtn = wellnessForm.querySelector(".sleep-btn[aria-pressed='true']");
+      if (!sleepBtn) {
+        if (msg) { msg.textContent = "Pick your sleep rating to continue"; msg.className = "form-message error"; }
+        return;
+      }
+      const soreness = {};
+      soreChips.forEach((c) => { soreness[c.dataset.region] = Number(c.dataset.level) || 0; });
+      saveToday({ sleep: sleepBtn.dataset.sleep, energy: energy?.value, readiness: readiness?.value, soreness });
+      if (msg) { msg.textContent = ""; msg.className = "form-message"; }
+      showToast("Check-in saved");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    };
+    wellnessForm.addEventListener("submit", handleWellnessSubmit);
+    cleanupFunctions.push(() => wellnessForm.removeEventListener("submit", handleWellnessSubmit));
+  }
+
+  const wellnessEdit = document.querySelector("#wellness-edit");
+  if (wellnessEdit) {
+    const handleEdit = () => {
+      window.__optimicseWellnessEdit = true;
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    };
+    wellnessEdit.addEventListener("click", handleEdit);
+    cleanupFunctions.push(() => wellnessEdit.removeEventListener("click", handleEdit));
+  }
+
   // Calendar month navigation
   if (calPrev) {
     const handlePrev = () => {
@@ -270,6 +353,7 @@ function bindTrackerEvents(cleanupFunctions) {
 
       const formData = new FormData(sessionForm);
       const state = getState();
+      const previousSessions = sessionsForPB();
       
       const session = {
         id: Date.now().toString(),
@@ -303,7 +387,15 @@ function bindTrackerEvents(cleanupFunctions) {
       refreshTrackerStats();
       prependHistoryItem(session);
 
-      showToast("Session saved successfully");
+      // Celebrate any personal records this session just broke
+      const broke = newPBs(session, previousSessions);
+      if (broke.length) {
+        const list = document.querySelector(".history-list");
+        if (list) list.insertAdjacentHTML("afterbegin", pbBannerHtml(broke));
+        showToast("New personal best!");
+      } else {
+        showToast("Session saved successfully");
+      }
       saving = false;
     };
 
@@ -499,30 +591,46 @@ function bindPlannerEvents(cleanupFunctions) {
     cleanupFunctions.push(() => tab.removeEventListener("click", handleTabClick));
   });
 
-  // Day cell toggling → persist to the active week's plan (not just CSS)
+  // Day cell toggling → cycle intensity, persist to the active week's plan
   dayCells.forEach((cell) => {
     const handleDayClick = () => {
       const plan = planForWeek(activeWeek());
       const week = plan.activeWeek;
-      const days = plan.sessions[week] || [];
+      const items = (plan.sessions[week] || []).map((item) =>
+        typeof item === "string" ? { day: item, intensity: "moderate" } : { day: item.day, intensity: item.intensity || "moderate" }
+      );
       const day = cell.dataset.day;
-      const isSelected = days.includes(day);
+      const idx = items.findIndex((i) => i.day === day);
+      const CYCLE = ["moderate", "light", "hard"];
+      const LABEL = { light: "Light", moderate: "Moderate", hard: "Hard" };
 
-      plan.sessions[week] = isSelected ? days.filter((d) => d !== day) : [...days, day];
+      let nextState;
+      if (idx < 0) nextState = [...items, { day, intensity: "moderate" }];
+      else {
+        const current = items[idx];
+        const nextIdx = CYCLE.indexOf(current.intensity) + 1;
+        if (nextIdx >= CYCLE.length) nextState = items.filter((i) => i.day !== day);
+        else nextState = [...items.slice(0, idx), { ...current, intensity: CYCLE[nextIdx] }, ...items.slice(idx + 1)];
+      }
+
+      plan.sessions[week] = nextState;
       plan.updatedAt = new Date().toISOString();
       setState({ ...getState(), plans: upsertPlan(plan) });
 
-      cell.classList.toggle("has-session", !isSelected);
-      cell.setAttribute("aria-pressed", String(!isSelected));
-      cell.querySelector("strong").innerHTML = !isSelected ? "&#10003;" : "+";
-      cell.querySelector("small").textContent = !isSelected ? "Planned" : "Add session";
+      const active = nextState.find((i) => i.day === day);
+      cell.classList.toggle("has-session", Boolean(active));
+      cell.setAttribute("aria-pressed", String(Boolean(active)));
+      cell.dataset.intensity = active ? active.intensity : "";
+      cell.querySelector("strong").innerHTML = active ? "&#10003;" : "+";
+      const small = cell.querySelector("small");
+      if (small) small.textContent = active ? `${LABEL[active.intensity]} planned` : "Add session";
 
       const status = document.querySelector("#plan-status");
       if (status) {
-        const count = plan.sessions[week].length;
+        const count = nextState.length;
         status.textContent = `${count} day${count === 1 ? "" : "s"} planned this week`;
       }
-      showToast(`Week ${week} ${isSelected ? "removed" : "planned"} ${day}`);
+      showToast(active ? `${day} planned ${LABEL[active.intensity].toLowerCase()}` : `${day} removed from plan`);
     };
 
     cell.addEventListener("click", handleDayClick);

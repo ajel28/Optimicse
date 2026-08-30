@@ -36,6 +36,7 @@ export async function buildSnapshot() {
     sessions: s.sessions ?? [],
     plans: s.plans ?? [],
     drills: s.drills ?? { saved: [], completed: [] },
+    wellness: s.wellness ?? [],
     selectedSport: s.selectedSport ?? null,
     calendarMonth: s.calendarMonth ?? null,
     calendarYear: s.calendarYear ?? null,

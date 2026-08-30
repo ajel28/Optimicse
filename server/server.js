@@ -263,6 +263,7 @@ app.put("/api/state", requireAuth, async (req, res) => {
       sessions: body.sessions ?? [],
       plans: body.plans ?? [],
       drills: body.drills ?? { saved: [], completed: [] },
+      wellness: body.wellness ?? [],
       selectedSport: body.selectedSport ?? null,
       calendarMonth: body.calendarMonth ?? null,
       calendarYear: body.calendarYear ?? null,

@@ -15,9 +15,17 @@
  *                              date is a local `YYYY-MM-DD` string; `load`
  *                              is the computed 0–10 000 score.
  *   optimicse_plans_*           [ { id, type:"block", title, activeWeek,
- *                                   sessions: {1:[day,..],2:[]...},
- *                                   createdAt, updatedAt } ]  coach block
+ *                                   sessions: {1:[{day,intensity},..],
+ *                                               2:[],3:[],4:[]},
+ *                                   createdAt, updatedAt } ]  coach block;
+ *                                   intensity is light|moderate|hard and
+ *                                   legacy "mon" strings read as moderate.
  *   optimicse_drills_*          { saved: [drillId], completed: [drillId] }
+ *   optimicse_wellness_*        [ { date, sleep:1-5, energy:1-10,
+ *                                   readiness:1-10,
+ *                                   soreness:{hamstring,groin,quadriceps,
+ *                                             knee,ankle,lowerback:0-3} } ]
+ *                              one record per local `YYYY-MM-DD` (upsert).
  *   optimicse_sport_*           selected sport label (e.g. "Soccer")
  *   optimicse_calMonth_* / _calYear_*   tracker calendar view state
  *
@@ -160,6 +168,7 @@ const defaultState = {
   sessions: [],
   plans: [],
   drills: { saved: [], completed: [] },
+  wellness: [],
   selectedSport: SPORTS[0],
   calendarMonth: null,
   calendarYear: null,
@@ -201,6 +210,7 @@ function loadState() {
       sessions: [],
       plans: [],
       drills: { saved: [], completed: [] },
+      wellness: [],
     };
 
     if (state.user) {
@@ -220,6 +230,7 @@ function loadUserData() {
   state.sessions = safeGet(userKey("sessions"), []);
   state.plans = safeGet(userKey("plans"), []);
   state.drills = safeGet(userKey("drills"), { saved: [], completed: [] });
+  state.wellness = safeGet(userKey("wellness"), []);
   state.selectedSport = safeGet(userKey("sport"), SPORTS[0]);
   state.calendarMonth = safeGet(userKey("calMonth"), null);
   state.calendarYear = safeGet(userKey("calYear"), null);
@@ -243,6 +254,7 @@ function saveUserData() {
   safeSet(userKey("sessions"), state.sessions);
   safeSet(userKey("plans"), state.plans);
   safeSet(userKey("drills"), state.drills);
+  safeSet(userKey("wellness"), state.wellness);
   safeSet(userKey("sport"), state.selectedSport);
   safeSet(userKey("calMonth"), state.calendarMonth);
   safeSet(userKey("calYear"), state.calendarYear);
@@ -285,6 +297,7 @@ function switchUser(newUser) {
     sessions: [],
     plans: [],
     drills: { saved: [], completed: [] },
+    wellness: [],
   };
   if (newUser) {
     loadUserData();
