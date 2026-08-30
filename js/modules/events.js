@@ -415,7 +415,7 @@ function bindDevelopmentEvents(cleanupFunctions) {
         ...getState(),
         drills: { ...state.drills, shuffleSeed: (seed + 1) % 100000 },
       });
-      showToast("Re-scored the video coach with a fresh pick");
+      showToast("You got a fresh pick");
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     };
 

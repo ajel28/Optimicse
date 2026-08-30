@@ -12,7 +12,7 @@ function drillCard(drill, completed, reason, suggested) {
       <div class="drill-body">
         <div class="drill-tags">
           <span class="badge">${esc(drill.level)}</span>
-          ${suggested ? `<span class="badge badge--ai">AI pick</span>` : ""}
+          ${suggested ? `<span class="badge badge--ai">Recommended</span>` : ""}
         </div>
         <h3>${esc(drill.title)}</h3>
         <div class="tag-row">
@@ -89,14 +89,14 @@ function renderSuggestions(state, sheet, matched) {
   return `<section class="ai-suggestions">
     <div class="section-bar">
       <div>
-        <span class="eyebrow">AI video coach</span>
-        <h2>${noMatch ? "No pick yet" : `${suggested.length} video${suggested.length === 1 ? "" : "s"} picked for ${esc(focusLabel)}`}</h2>
+        <span class="eyebrow">Recommended for you</span>
+        <h2>${noMatch ? "No picks yet" : "Recommended for " + esc(focusLabel)}</h2>
       </div>
       <button class="text-action" id="dev-shuffle" type="button" ${noMatch ? "disabled" : ""}>Suggest another pick &#8635;</button>
     </div>
     <p class="ai-note">${noMatch
-      ? "Nothing matches those filters. Relax the filters and the coach will shortlist a couple of videos."
-      : "The coach scores the matching drills against your filters and this week's training, then picks the videos most worth your time."}</p>
+      ? "Nothing matches those filters. Relax the filters to get a couple of new picks."
+      : "The picks are matched to your filters and this week's training."}</p>
     <div class="drill-grid drill-grid--suggested">
       ${suggested
         .map(({ drill, reason }) =>
@@ -155,7 +155,7 @@ export function renderDevelopment() {
         <h2>The session plan<br>starts with the <em>right drill.</em></h2>
       </div>
       <div>
-        <p>Every video in this lab is a soccer drill. Pick a few filters and the AI coach shortlists the two or three most worth your next session.</p>
+        <p>Every video in this lab is a soccer drill. Pick a few filters and get a couple of picks worth your next session.</p>
         <div class="hero-meta">
           <span class="badge">Soccer only</span>
           <span class="badge">${DRILLS.length} drills</span>

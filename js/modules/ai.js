@@ -327,7 +327,7 @@ function pickDrills({ drills, selectedAreas, sport, sessions, completed, goalCou
 }
 
 /**
- * Straight-line video coach (used by the Development tab renderer).
+ * Straight-line picker (used by the Development tab renderer).
  * @returns {{source:string, generatedAt:string, suggested:Array<{drill:object, reason:string}>}}
  */
 export function suggestDrillsSync({ drills = [], selectedAreas = [], sport = "", sessions = [], completed = [], goalCount = 3, seed = 0 }) {
@@ -340,7 +340,7 @@ export function suggestDrillsSync({ drills = [], selectedAreas = [], sport = "",
 }
 
 /**
- * Async proxy for the video coach with the same live-model swap point.
+ * Async proxy for the picker with the same live-model swap point.
  * @returns {Promise<{source:string, generatedAt:string, suggested:Array<{drill:object, reason:string}>}>}
  */
 export async function suggestDrills(options) {
