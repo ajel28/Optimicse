@@ -535,6 +535,10 @@ legend {
   color: var(--success);
 }
 
+.form-message.info {
+  color: var(--purple-2);
+}
+
 .fine-print {
   color: var(--muted-2);
   font: 9px/1.6 var(--font-mono);

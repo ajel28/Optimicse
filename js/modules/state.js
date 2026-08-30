@@ -142,6 +142,14 @@ function loadUserData() {
   state.selectedSport = safeGet(userKey("sport"), SPORTS[0]);
   state.calendarMonth = safeGet(userKey("calMonth"), null);
   state.calendarYear = safeGet(userKey("calYear"), null);
+
+  // Seed sample data for new users
+  if (state.sessions.length === 0) {
+    import("./sampleData.js").then(({ SAMPLE_SESSIONS }) => {
+      state.sessions = [...SAMPLE_SESSIONS];
+      saveUserData();
+    });
+  }
 }
 
 function saveUserData() {

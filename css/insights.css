@@ -115,3 +115,213 @@
     grid-column: 1 / -1;
   }
 }
+
+/* ── Next session panel ─────────────────────────────── */
+
+.next-session-panel {
+  margin-top: var(--space-10);
+  padding: var(--space-8);
+}
+
+.next-session-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.next-session-title {
+  font-size: var(--text-2xl);
+  margin-top: var(--space-2);
+}
+
+.next-session-type-badge {
+  border: 1px solid var(--badge-color, var(--purple-2));
+  color: var(--badge-color, var(--purple-2));
+  font: 600 var(--text-xs) var(--font-mono);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.next-session-reason {
+  color: var(--muted);
+  font: var(--text-sm) var(--font-sans);
+  line-height: 1.6;
+  margin-bottom: var(--space-6);
+  max-width: 560px;
+}
+
+.next-session-targets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.next-target {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+}
+
+.next-target-label {
+  display: block;
+  color: var(--muted);
+  font: var(--text-xs) var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: var(--space-2);
+}
+
+.next-target strong {
+  font: 600 var(--text-lg) var(--font-sans);
+  color: var(--text);
+}
+
+.next-session-drills {
+  margin-bottom: var(--space-6);
+}
+
+.next-session-drills .eyebrow {
+  display: block;
+  margin-bottom: var(--space-3);
+}
+
+.next-drill-list {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.next-drill-card {
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+}
+
+.next-drill-card strong {
+  display: block;
+  font: 500 var(--text-sm) var(--font-sans);
+  margin-bottom: var(--space-2);
+}
+
+.next-drill-card p {
+  color: var(--muted);
+  font: var(--text-xs) var(--font-mono);
+  margin: 0;
+  line-height: 1.5;
+}
+
+.next-session-meta {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.next-meta-pill {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font: var(--text-xs) var(--font-mono);
+  padding: var(--space-2) var(--space-3);
+}
+
+.next-meta-pill strong {
+  color: var(--text);
+}
+
+/* ── Weekly load chart ──────────────────────────────── */
+
+.weekly-load-panel {
+  margin-top: var(--space-10);
+  padding: var(--space-8);
+}
+
+.weekly-load-panel .eyebrow {
+  display: block;
+  margin-bottom: var(--space-6);
+}
+
+.weekly-load-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-5);
+  height: 180px;
+  padding-top: var(--space-6);
+}
+
+.weekly-bar-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+}
+
+.weekly-bar-wrap {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.weekly-bar {
+  width: 100%;
+  max-width: 60px;
+  background: var(--purple-overlay-dark);
+  border: 1px solid rgba(168, 85, 247, 0.25);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: var(--space-2);
+  transition: height 0.4s ease;
+  min-height: 4px;
+}
+
+.weekly-bar-value {
+  font: 500 var(--text-xs) var(--font-mono);
+  color: var(--purple-2);
+}
+
+.weekly-bar-label {
+  font: var(--text-xs) var(--font-mono);
+  color: var(--muted);
+  margin-top: var(--space-3);
+}
+
+.weekly-bar-sessions {
+  font: var(--text-xs) var(--font-mono);
+  color: var(--muted-2);
+  font-size: 10px;
+}
+
+/* ── Mobile ─────────────────────────────────────────── */
+
+@media (max-width: 767px) {
+  .next-session-panel {
+    padding: var(--space-5);
+  }
+
+  .next-session-targets {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .next-drill-list {
+    flex-direction: column;
+  }
+
+  .weekly-load-chart {
+    height: 140px;
+    gap: var(--space-3);
+  }
+
+  .weekly-load-panel {
+    padding: var(--space-5);
+  }
+}

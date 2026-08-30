@@ -15,6 +15,8 @@ import {
   logout as auth0Logout,
   isConfigured,
   syncUser,
+  signupWithCredentials,
+  saveUserMeta,
 } from "./auth0.js";
 
 export function bindEvents(route) {
@@ -386,21 +388,21 @@ function bindPlannerEvents(cleanupFunctions) {
 }
 
 function bindAuthEvents(cleanupFunctions) {
-  const auth0LoginBtn = document.querySelector("#auth0-login");
+  const googleLoginBtn = document.querySelector("#google-login");
   const logoutBtn = document.querySelector("#logout-button");
   const authTabs = document.querySelectorAll(".auth-tab");
-  const authForm = document.querySelector("#auth-form");
-  const signupFields = document.querySelector("#signup-fields");
-  const authMessage = document.querySelector("#auth-message");
-  const authSubmitText = document.querySelector("#auth-submit-text");
+  const loginPanel = document.querySelector("#login-panel");
+  const signupPanel = document.querySelector("#signup-panel");
+  const loginForm = loginPanel?.querySelector("#auth-form");
+  const signupForm = signupPanel?.querySelector("#auth-form");
 
-  // Auth0 login button
-  if (auth0LoginBtn) {
-    const handleAuth0Login = () => {
-      loginWithRedirect();
+  // Google login button
+  if (googleLoginBtn) {
+    const handleGoogleLogin = () => {
+      loginWithRedirect({ connection: "google" });
     };
-    auth0LoginBtn.addEventListener("click", handleAuth0Login);
-    cleanupFunctions.push(() => auth0LoginBtn.removeEventListener("click", handleAuth0Login));
+    googleLoginBtn.addEventListener("click", handleGoogleLogin);
+    cleanupFunctions.push(() => googleLoginBtn.removeEventListener("click", handleGoogleLogin));
   }
 
   // Logout button
@@ -415,7 +417,7 @@ function bindAuthEvents(cleanupFunctions) {
     cleanupFunctions.push(() => logoutBtn.removeEventListener("click", handleLogout));
   }
 
-  // Tab switching (login / signup)
+  // Tab switching — toggles between login-panel and signup-panel
   if (authTabs.length > 0) {
     authTabs.forEach((tab) => {
       const handleTabClick = () => {
@@ -427,113 +429,110 @@ function bindAuthEvents(cleanupFunctions) {
         tab.setAttribute("aria-selected", "true");
 
         const mode = tab.dataset.authMode;
-        if (authSubmitText) {
-          authSubmitText.textContent = mode === "signup" ? "Create account" : "Log in";
-        }
-        if (signupFields) {
-          signupFields.hidden = mode !== "signup";
-        }
-        if (authMessage) {
-          authMessage.textContent = "";
-          authMessage.className = "form-message";
-        }
+        if (loginPanel) loginPanel.hidden = mode !== "login";
+        if (signupPanel) signupPanel.hidden = mode !== "signup";
       };
       tab.addEventListener("click", handleTabClick);
       cleanupFunctions.push(() => tab.removeEventListener("click", handleTabClick));
     });
   }
 
-  // Email/password form (fallback when Auth0 is not configured)
-  if (authForm) {
-    const handleSubmit = (e) => {
+  // ── Login form (email/password → Auth0 Universal Login) ────
+  if (loginForm) {
+    const handleSubmit = async (e) => {
       e.preventDefault();
+      clearFormErrors(loginForm);
 
-      // If Auth0 is configured, redirect there instead
-      if (isConfigured()) {
-        loginWithRedirect();
-        return;
-      }
-
-      clearFormErrors(authForm);
-
-      const inputs = authForm.querySelectorAll("[data-validate]");
+      const inputs = loginForm.querySelectorAll("[data-validate]");
       let isValid = true;
       inputs.forEach((input) => {
         const rules = input.dataset.validate?.split(",").map((r) => r.trim()) || [];
-        if (rules.length > 0 && !validateField(input, rules)) {
-          isValid = false;
-        }
+        if (rules.length > 0 && !validateField(input, rules)) isValid = false;
       });
+      if (!isValid) return;
 
-      if (!isValid) {
-        if (authMessage) {
-          authMessage.textContent = "Please fix the errors above";
-          authMessage.className = "form-message error";
+      const msg = loginForm.querySelector("#auth-message");
+      if (isConfigured()) {
+        loginWithRedirect();
+      } else {
+        // Local fallback
+        const formData = new FormData(loginForm);
+        const email = formData.get("email");
+        const password = formData.get("password");
+        const accounts = JSON.parse(localStorage.getItem("optimicse-accounts") || "{}");
+
+        if (!accounts[email] || accounts[email].password !== password) {
+          if (msg) { msg.textContent = "Email or password not recognized"; msg.className = "form-message error"; }
+          return;
         }
-        return;
+        const account = accounts[email];
+        switchUser({ email, role: account.role || "player", name: account.name || "" });
+        if (msg) { msg.textContent = "Welcome back!"; msg.className = "form-message success"; }
+        setTimeout(() => navigate("profile"), 800);
       }
+    };
+    loginForm.addEventListener("submit", handleSubmit);
+    cleanupFunctions.push(() => loginForm.removeEventListener("submit", handleSubmit));
+  }
 
-      const mode = document.querySelector(".auth-tab.is-active")?.dataset.authMode || "login";
-      const formData = new FormData(authForm);
+  // ── Signup form (creates Auth0 account, then redirects) ────
+  if (signupForm) {
+    const handleSubmit = async (e) => {
+      e.preventDefault();
+      clearFormErrors(signupForm);
+
+      const inputs = signupForm.querySelectorAll("[data-validate]");
+      let isValid = true;
+      inputs.forEach((input) => {
+        const rules = input.dataset.validate?.split(",").map((r) => r.trim()) || [];
+        if (rules.length > 0 && !validateField(input, rules)) isValid = false;
+      });
+      if (!isValid) return;
+
+      const formData = new FormData(signupForm);
       const email = formData.get("email");
       const password = formData.get("password");
+      const msg = signupForm.querySelector("#auth-message");
+      const submitBtn = signupForm.querySelector(".auth-submit");
+      if (submitBtn) submitBtn.disabled = true;
 
-      const accounts = JSON.parse(localStorage.getItem("optimicse-accounts") || "{}");
+      try {
+        if (isConfigured()) {
+          if (msg) { msg.textContent = "Creating your account\u2026"; msg.className = "form-message info"; }
 
-      if (mode === "signup") {
-        if (accounts[email]) {
-          if (authMessage) {
-            authMessage.textContent = "An account with this email already exists";
-            authMessage.className = "form-message error";
+          await signupWithCredentials(email, password);
+
+          saveUserMeta({
+            name: formData.get("name") || "",
+            sport: formData.get("sports") || "",
+            role: formData.get("role") || "player",
+          });
+
+          if (msg) { msg.textContent = "Account created! Redirecting to login\u2026"; msg.className = "form-message success"; }
+          loginWithRedirect();
+        } else {
+          // Local fallback
+          const accounts = JSON.parse(localStorage.getItem("optimicse-accounts") || "{}");
+          if (accounts[email]) {
+            if (msg) { msg.textContent = "An account with this email already exists"; msg.className = "form-message error"; }
+            return;
           }
-          return;
+          const role = formData.get("role") || "player";
+          accounts[email] = { password, role, name: formData.get("name") || "", sports: formData.get("sports") || "", createdAt: new Date().toISOString() };
+          localStorage.setItem("optimicse-accounts", JSON.stringify(accounts));
+          switchUser({ email, role, name: formData.get("name") || "" });
+          if (msg) { msg.textContent = "Account created. Welcome!"; msg.className = "form-message success"; }
+          setTimeout(() => navigate("profile"), 800);
         }
-
-        const role = formData.get("role") || "player";
-        accounts[email] = {
-          password,
-          role,
-          name: formData.get("name") || "",
-          sports: formData.get("sports") || "",
-          createdAt: new Date().toISOString(),
-        };
-        localStorage.setItem("optimicse-accounts", JSON.stringify(accounts));
-
-        switchUser({ email, role, name: formData.get("name") || "" });
-
-        if (authMessage) {
-          authMessage.textContent = "Account created. Welcome!";
-          authMessage.className = "form-message success";
-        }
-        setTimeout(() => navigate("insights"), 800);
-      } else {
-        if (!accounts[email] || accounts[email].password !== password) {
-          if (authMessage) {
-            authMessage.textContent = "Email or password not recognized";
-            authMessage.className = "form-message error";
-          }
-          return;
-        }
-
-        const account = accounts[email];
-        switchUser({
-          email,
-          role: account.role || "player",
-          name: account.name || "",
-        });
-
-        if (authMessage) {
-          authMessage.textContent = "Welcome back!";
-          authMessage.className = "form-message success";
-        }
-        setTimeout(() => navigate("insights"), 800);
+      } catch (err) {
+        console.error("Signup error:", err);
+        if (msg) { msg.textContent = err.message || "Something went wrong"; msg.className = "form-message error"; }
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
-
-      authForm.reset();
     };
-
-    authForm.addEventListener("submit", handleSubmit);
-    cleanupFunctions.push(() => authForm.removeEventListener("submit", handleSubmit));
+    signupForm.addEventListener("submit", handleSubmit);
+    cleanupFunctions.push(() => signupForm.removeEventListener("submit", handleSubmit));
   }
 }
 
