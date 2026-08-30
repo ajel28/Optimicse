@@ -81,6 +81,10 @@ iframe {
   border: 0;
 }
 
+.u-hidden {
+  display: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

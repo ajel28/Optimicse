@@ -36,9 +36,24 @@ export function navigate(path) {
   location.hash = `/${path}`;
 }
 
+function renderNotFound() {
+  return `<div class="page">
+    <div class="page-heading">
+      <div>
+        <span class="eyebrow">404 / Not found</span>
+        <h1>That page doesn't exist.</h1>
+      </div>
+    </div>
+    <section class="panel">
+      <p>The route <code>${esc(getRoute())}</code> isn't part of the app.</p>
+      ${button("Back home", "")}
+    </section>
+  </div>`;
+}
+
 export function route() {
   const routeName = getRoute();
-  const renderer = routes[routeName] || routes.home;
+  const renderer = routes[routeName] || renderNotFound;
 
   if (currentCleanup) {
     currentCleanup();
@@ -78,6 +93,11 @@ function updateNavigation(activeRoute) {
 
   nav.querySelectorAll("[data-route]").forEach((link) => {
     link.classList.toggle("is-active", link.dataset.route === activeRoute);
+    // Coach-only nav items are hidden from players and guests
+    if (link.hasAttribute("data-coach-only")) {
+      const isCoach = state.user?.role === "coach";
+      link.classList.toggle("u-hidden", !isCoach);
+    }
   });
 
   if (authLink && state.user && !avatarWrap) {

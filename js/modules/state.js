@@ -1,3 +1,36 @@
+/**
+ * State & persistence layer.
+ *
+ * ── localStorage schema ───────────────────────────────────────────
+ *
+ * Global (not role/user-specific):
+ *   optimicse_global            { user: {...} }   current Auth0 user
+ *
+ * Per-user — key = `optimicse_<name>_<base64(sub|email)>` ("=" stripped):
+ *   optimicse_profile_*         { firstName, heightUnit, ... } profile
+ *   optimicse_sessions_*        [ { id, date, sport, distance, duration,
+ *                                   speed, sprints, highSpeed, heartAvg,
+ *                                   heartMax, accelerations, decelerations,
+ *                                   load, notes } ]
+ *                              date is a local `YYYY-MM-DD` string; `load`
+ *                              is the computed 0–10 000 score.
+ *   optimicse_plans_*           [ { id, type:"block", title, activeWeek,
+ *                                   sessions: {1:[day,..],2:[]...},
+ *                                   createdAt, updatedAt } ]  coach block
+ *   optimicse_drills_*          { saved: [drillId], completed: [drillId] }
+ *   optimicse_sport_*           selected sport label (e.g. "Soccer")
+ *   optimicse_calMonth_* / _calYear_*   tracker calendar view state
+ *
+ * Anon users use an `anon` id bucket; their data is in-memory only
+ * and is not persisted (saveUserData() skips when state.user is null).
+ *
+ * Profile meta keyed by Auth0 sub; everything else by sub||email, so
+ * two users can never read each other's keys (see userKey()).
+ *
+ * Remote mirror: same shape is pushed to /api/state (see sync.js).
+ * Sample data seeds new users via js/modules/sampleData.js.
+ */
+
 const SPORTS = [
   "Soccer",
   "Basketball",

@@ -6,11 +6,12 @@
 
 import { navigate, showToast } from "./router.js";
 import { getState, setState, switchUser, SPORTS, DRILLS } from "./state.js";
-import { debounce, esc } from "./utils.js";
+import { debounce, esc, parseDateLocal } from "./utils.js";
 import { validateField, validateForm, clearFormErrors } from "./validation.js";
 import { changeMonth, refreshTrackerDay, refreshTrackerStats, prependHistoryItem, todayStr, setCalendarView } from "./renderers/tracker.js";
 import { renderHeightInputs, cmToFtIn, ftInToCm } from "./renderers/profile.js";
 import { refreshAiInsights } from "./renderers/insights.js";
+import { planForWeek, activeWeek } from "./renderers/planner.js";
 import { isNative, pickPhoto } from "./native.js";
 import { computeLoad } from "./load.js";
 import { checkUsername, USERNAME_RE, normalizeUsername } from "./usernames.js";
@@ -130,13 +131,22 @@ export function bindEvents(route) {
       navAvatar.setAttribute("aria-expanded", "false");
     };
 
+    const handleDropdownKey = (e) => {
+      if (e.key === "Escape" && !navDropdown.hidden) {
+        navDropdown.hidden = true;
+        navAvatar.setAttribute("aria-expanded", "false");
+        navAvatar.focus();
+      }
+    };
     navAvatar.addEventListener("click", toggleDropdown);
     document.addEventListener("click", closeDropdown);
     navDropdown.addEventListener("click", (e) => e.stopPropagation());
+    navAvatar.addEventListener("keydown", handleDropdownKey);
 
     cleanupFunctions.push(() => {
       navAvatar.removeEventListener("click", toggleDropdown);
       document.removeEventListener("click", closeDropdown);
+      navAvatar.removeEventListener("keydown", handleDropdownKey);
     });
   }
 
@@ -233,8 +243,11 @@ function bindTrackerEvents(cleanupFunctions) {
 
   // Session form submission
   if (sessionForm) {
+    let saving = false;
     const handleSubmit = (e) => {
       e.preventDefault();
+      if (saving) return;
+      saving = true;
 
       // Clear previous errors
       clearFormErrors(sessionForm);
@@ -250,6 +263,7 @@ function bindTrackerEvents(cleanupFunctions) {
       });
 
       if (!isValid) {
+        saving = false;
         showToast("Please fix validation errors");
         return;
       }
@@ -290,6 +304,7 @@ function bindTrackerEvents(cleanupFunctions) {
       prependHistoryItem(session);
 
       showToast("Session saved successfully");
+      saving = false;
     };
 
     sessionForm.addEventListener("submit", handleSubmit);
@@ -324,7 +339,7 @@ function bindTrackerEvents(cleanupFunctions) {
       ];
 
       const rows = sessions.map((s) => [
-        new Date(s.date).toLocaleDateString(),
+        parseDateLocal(s.date).toLocaleDateString(),
         s.sport,
         s.distance,
         s.sprints,
@@ -471,58 +486,74 @@ function bindPlannerEvents(cleanupFunctions) {
   const dayCells = document.querySelectorAll(".day-cell");
   const savePlanButton = document.querySelector("#save-plan");
 
-  // Week tab switching
+  // Week tab switching → persist active week, re-render that week
   weekTabs.forEach((tab) => {
     const handleTabClick = () => {
-      weekTabs.forEach((t) => {
-        t.classList.remove("is-active");
-        t.setAttribute("aria-selected", "false");
-      });
-      tab.classList.add("is-active");
-      tab.setAttribute("aria-selected", "true");
-
-      // Load/display sessions for selected week
-      const week = tab.dataset.week;
-      showToast(`Viewing week ${week}`);
+      const plan = planForWeek(Number(tab.dataset.plannerWeek));
+      plan.activeWeek = Number(tab.dataset.plannerWeek);
+      setState({ ...getState(), plans: upsertPlan(plan) });
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
     };
 
     tab.addEventListener("click", handleTabClick);
     cleanupFunctions.push(() => tab.removeEventListener("click", handleTabClick));
   });
 
-  // Day cell interaction
+  // Day cell toggling → persist to the active week's plan (not just CSS)
   dayCells.forEach((cell) => {
     const handleDayClick = () => {
-      cell.classList.toggle("has-session");
-      showToast(`Updated ${cell.dataset.day}`);
+      const plan = planForWeek(activeWeek());
+      const week = plan.activeWeek;
+      const days = plan.sessions[week] || [];
+      const day = cell.dataset.day;
+      const isSelected = days.includes(day);
+
+      plan.sessions[week] = isSelected ? days.filter((d) => d !== day) : [...days, day];
+      plan.updatedAt = new Date().toISOString();
+      setState({ ...getState(), plans: upsertPlan(plan) });
+
+      cell.classList.toggle("has-session", !isSelected);
+      cell.setAttribute("aria-pressed", String(!isSelected));
+      cell.querySelector("strong").innerHTML = !isSelected ? "&#10003;" : "+";
+      cell.querySelector("small").textContent = !isSelected ? "Planned" : "Add session";
+
+      const status = document.querySelector("#plan-status");
+      if (status) {
+        const count = plan.sessions[week].length;
+        status.textContent = `${count} day${count === 1 ? "" : "s"} planned this week`;
+      }
+      showToast(`Week ${week} ${isSelected ? "removed" : "planned"} ${day}`);
     };
 
     cell.addEventListener("click", handleDayClick);
     cleanupFunctions.push(() => cell.removeEventListener("click", handleDayClick));
   });
 
-  // Save plan
+  // Save program → commits / confirms the persisted block
   if (savePlanButton) {
     const handleSavePlan = () => {
       const state = getState();
-      const plan = {
-        id: Date.now().toString(),
-        week: 1,
-        sessions: [],
-        createdAt: new Date().toISOString(),
-      };
-
-      const plans = state.plans || [];
-      plans.push(plan);
-      setState({ ...state, plans });
-
-      showToast("Plan saved successfully");
-      savePlanButton.disabled = true;
+      const plan = planForWeek(activeWeek());
+      plan.updatedAt = new Date().toISOString();
+      setState({ ...state, plans: upsertPlan(plan) });
+      showToast("Program saved");
     };
 
     savePlanButton.addEventListener("click", handleSavePlan);
     cleanupFunctions.push(() => savePlanButton.removeEventListener("click", handleSavePlan));
   }
+}
+
+function upsertPlan(plan) {
+  const state = getState();
+  const plans = state.plans || [];
+  const idx = plans.findIndex((p) => p.id === plan.id);
+  if (idx >= 0) {
+    const next = plans.slice();
+    next[idx] = plan;
+    return next;
+  }
+  return [...plans, plan];
 }
 
 function bindAuthEvents(cleanupFunctions) {

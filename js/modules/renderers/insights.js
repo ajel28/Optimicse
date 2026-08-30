@@ -4,6 +4,7 @@ import { layout } from "../router.js";
 import { computeLoad, loadTier } from "../load.js";
 import { recommendNextSession } from "../nextSession.js";
 import { getTrainingInsight } from "../ai.js";
+import { parseDateLocal } from "../utils.js";
 
 function typeColor(type) {
   if (type === "recovery") return "var(--success)";
@@ -39,7 +40,7 @@ function weekSeries(sessions, now = new Date()) {
     const stop = new Date(start);
     stop.setDate(stop.getDate() + 7);
     const weekSessions = sessions.filter((s) => {
-      const d = new Date(s.date).getTime();
+      const d = parseDateLocal(s.date).getTime();
       return d >= start.getTime() && d < stop.getTime();
     });
     weeks.push({

@@ -14,6 +14,7 @@
 
 import { computeLoad, loadTier } from "./load.js";
 import { SOCCER_FILTERS } from "./state.js";
+import { parseDateLocal } from "./utils.js";
 
 const USE_LIVE_MODEL = false;
 
@@ -35,7 +36,7 @@ async function callLiveModel({ sessions, sport, now }) {
 
 // ── Helpers ──────────────────────────────────────────────────────
 function dayLabel(iso) {
-  return new Date(`${iso}`).toLocaleDateString("en-US", {
+  return parseDateLocal(iso).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
   });
@@ -46,7 +47,7 @@ function sessionLoad(s) {
 }
 
 function daysSince(iso, now) {
-  const ms = new Date(iso).getTime();
+  const ms = parseDateLocal(iso).getTime();
   if (Number.isNaN(ms)) return null;
   return Math.max(0, Math.floor((now.getTime() - ms) / 86400000));
 }
@@ -76,7 +77,7 @@ function analyze({ sessions, sport, now = new Date() }) {
   const ranked = sessions
     .map((s) => ({ ...s, _load: sessionLoad(s) }))
     .slice()
-    .sort((a, b) => new Date(a.date) - new Date(b.date));
+    .sort((a, b) => parseDateLocal(a.date) - parseDateLocal(b.date));
 
   const n = ranked.length;
   const latest = ranked[n - 1];

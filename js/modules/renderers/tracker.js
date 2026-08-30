@@ -1,12 +1,12 @@
 import { getState, setState, SPORTS } from "../state.js";
-import { button, esc, emptyState, formatDate, sumBy, classNames } from "../utils.js";
+import { button, esc, emptyState, formatDate, sumBy, classNames, parseDateLocal } from "../utils.js";
 import { layout } from "../router.js";
 import { computeLoad, loadTier } from "../load.js";
 
 function sessionDay(session) {
   const d = session.date;
   if (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
-  return new Date(d).toLocaleDateString("en-CA");
+  return parseDateLocal(d).toLocaleDateString("en-CA");
 }
 
 export function todayStr() {
@@ -173,7 +173,7 @@ function historyItemHtml(item) {
 
 function statsForMonth(sessions, month, year) {
   const monthSessions = sessions.filter((s) => {
-    const d = new Date(s.date);
+    const d = parseDateLocal(s.date);
     return d.getMonth() === month && d.getFullYear() === year;
   });
   const totalLoad = monthSessions.reduce((sum, s) => sum + computeLoad(s), 0);

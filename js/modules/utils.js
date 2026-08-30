@@ -41,8 +41,22 @@ export function emptyState(title, text, action = "") {
   </div>`;
 }
 
+/**
+ * Parse a date value into a local-time Date object.
+ * Bare `YYYY-MM-DD` strings are treated as local calendar dates —
+ * `new Date("2026-08-30")` would otherwise parse as UTC midnight and
+ * roll back a day in negative timezones (e.g. EDT → Aug 29).
+ */
+export function parseDateLocal(value) {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [y, m, d] = value.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  }
+  return new Date(value);
+}
+
 export function formatDate(dateString) {
-  return new Date(dateString).toLocaleDateString();
+  return parseDateLocal(dateString).toLocaleDateString();
 }
 
 export function formatNumber(num, decimals = 1) {

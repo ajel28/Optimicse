@@ -100,6 +100,26 @@
   box-shadow: var(--shadow-focus);
 }
 
+.planner-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+
+@media (max-width: 767px) {
+  .planner-actions {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-cell.has-session {
+    box-shadow: 0 0 0 1px var(--purple-2) inset;
+  }
+}
+
 @media (max-width: 767px) {
   .planner-grid {
     grid-template-columns: 1fr;

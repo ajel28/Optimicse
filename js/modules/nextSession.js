@@ -14,6 +14,7 @@
  */
 
 import { computeLoad, loadTier } from "./load.js";
+import { parseDateLocal } from "./utils.js";
 
 const DRILL_SUGGESTIONS = {
   recovery: [
@@ -72,23 +73,23 @@ export function recommendNextSession(sessions) {
     };
   }
 
-  const sorted = [...sessions].sort((a, b) => new Date(b.date) - new Date(a.date));
+  const sorted = [...sessions].sort((a, b) => parseDateLocal(b.date) - parseDateLocal(a.date));
   const now = new Date();
 
   // Days since last session
-  const lastDate = new Date(sorted[0].date);
+  const lastDate = parseDateLocal(sorted[0].date);
   const daysSinceLast = Math.floor((now - lastDate) / (1000 * 60 * 60 * 24));
 
   // Acute load (last 7 days)
   const acuteCutoff = new Date(now);
   acuteCutoff.setDate(acuteCutoff.getDate() - 7);
-  const acuteSessions = sorted.filter((s) => new Date(s.date) >= acuteCutoff);
+  const acuteSessions = sorted.filter((s) => parseDateLocal(s.date) >= acuteCutoff);
   const acuteLoad = avg(acuteSessions.map((s) => s.load));
 
   // Chronic load (last 28 days)
   const chronicCutoff = new Date(now);
   chronicCutoff.setDate(chronicCutoff.getDate() - 28);
-  const chronicSessions = sorted.filter((s) => new Date(s.date) >= chronicCutoff);
+  const chronicSessions = sorted.filter((s) => parseDateLocal(s.date) >= chronicCutoff);
   const chronicLoad = avg(chronicSessions.map((s) => s.load));
 
   // ACWR (Acute:Chronic Workload Ratio)
@@ -101,7 +102,7 @@ export function recommendNextSession(sessions) {
     day.setDate(day.getDate() - i);
     const dayStr = day.toLocaleDateString("en-CA");
     const daySessions = acuteSessions.filter(
-      (s) => new Date(s.date).toLocaleDateString("en-CA") === dayStr
+      (s) => parseDateLocal(s.date).toLocaleDateString("en-CA") === dayStr
     );
     dailyLoads.push(daySessions.reduce((sum, s) => sum + s.load, 0));
   }
@@ -120,7 +121,7 @@ export function recommendNextSession(sessions) {
     const weekEnd = new Date(now);
     weekEnd.setDate(weekEnd.getDate() - w * 7);
     const weekSessions = sessions.filter((s) => {
-      const d = new Date(s.date);
+      const d = parseDateLocal(s.date);
       return d >= weekStart && d < weekEnd;
     });
     weeklyLoad.unshift({
@@ -132,7 +133,7 @@ export function recommendNextSession(sessions) {
 
   // Missing stimulus detection
   const last7 = sorted.filter((s) => {
-    const d = new Date(s.date);
+    const d = parseDateLocal(s.date);
     const cutoff = new Date(now);
     cutoff.setDate(cutoff.getDate() - 14);
     return d >= cutoff;
