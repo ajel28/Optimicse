@@ -3,6 +3,27 @@ import { button, esc, emptyState, formatDate, sumBy, classNames } from "../utils
 import { layout } from "../router.js";
 import { computeLoad, loadTier } from "../load.js";
 
+function sessionDay(session) {
+  const d = session.date;
+  if (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+  return new Date(d).toLocaleDateString("en-CA");
+}
+
+export function todayStr() {
+  const t = new Date();
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+}
+
+function sessionsForSport() {
+  const state = getState();
+  const sport = state.selectedSport || SPORTS[0];
+  return state.sessions.filter((item) => item.sport === sport);
+}
+
+function toYMD(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 function getCalendarDays(sessions, month, year) {
   const firstDay = new Date(year, month, 1);
   const startDate = new Date(firstDay);
@@ -10,7 +31,7 @@ function getCalendarDays(sessions, month, year) {
 
   const sessionsMap = {};
   sessions.forEach((session) => {
-    const date = new Date(session.date).toLocaleDateString("en-CA");
+    const date = sessionDay(session);
     if (!sessionsMap[date]) sessionsMap[date] = [];
     sessionsMap[date].push(session);
   });
@@ -19,16 +40,51 @@ function getCalendarDays(sessions, month, year) {
   for (let i = 0; i < 42; i++) {
     const date = new Date(startDate);
     date.setDate(date.getDate() + i);
-    const dateStr = date.toLocaleDateString("en-CA");
+    const dateStr = toYMD(date);
     days.push({
       date: dateStr,
       display: date.getDate(),
       isCurrentMonth: date.getMonth() === month,
-      isToday: dateStr === new Date().toLocaleDateString("en-CA"),
+      isToday: dateStr === todayStr(),
       sessions: sessionsMap[dateStr] || [],
     });
   }
   return days;
+}
+
+function weekDaysFor(anchorStr, sessions) {
+  const sessionsMap = {};
+  sessions.forEach((session) => {
+    const date = sessionDay(session);
+    if (!sessionsMap[date]) sessionsMap[date] = [];
+    sessionsMap[date].push(session);
+  });
+
+  const anchor = new Date(`${anchorStr}T00:00:00`);
+  const monday = new Date(anchor);
+  monday.setDate(anchor.getDate() - ((anchor.getDay() + 6) % 7));
+
+  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    const dateStr = toYMD(d);
+    days.push({
+      date: dateStr,
+      display: d.getDate(),
+      dayName: dayNames[d.getDay()],
+      isToday: dateStr === todayStr(),
+      sessions: sessionsMap[dateStr] || [],
+    });
+  }
+  return days;
+}
+
+function currentView() {
+  const state = getState();
+  const isMobile = window.matchMedia("(max-width: 767px)").matches;
+  return state.calendarView || (isMobile ? "week" : "month");
 }
 
 function monthLabel(month, year) {
@@ -36,6 +92,96 @@ function monthLabel(month, year) {
     month: "long",
     year: "numeric",
   });
+}
+
+function weekLabel(anchorStr) {
+  const a = new Date(`${anchorStr}T00:00:00`);
+  const mon = new Date(a);
+  mon.setDate(a.getDate() - ((a.getDay() + 6) % 7));
+  return `Week of ${mon.toLocaleDateString("en-US", { month: "long", day: "numeric" })}`;
+}
+
+function sessionCardHtml(s) {
+  const load = computeLoad(s);
+  const tier = loadTier(load);
+  return `
+    <div class="cal-session-card">
+      <span class="cal-session-load">${esc(load)}</span>
+      <span class="cal-session-tier">${esc(tier)}</span>
+    </div>`;
+}
+
+function buildDayCell(day) {
+  return `
+    <div class="cal-cell ${!day.isCurrentMonth ? "other-month" : ""} ${day.isToday ? "is-today" : ""} ${day.sessions.length > 0 ? "has-sessions" : ""}" data-date="${day.date}">
+      <div class="cal-cell-head">
+        <span class="cal-date ${day.isToday ? "today-dot" : ""}">${day.display}</span>
+        ${day.sessions.length > 0 ? `<span class="cal-count">${day.sessions.length}</span>` : ""}
+      </div>
+      <div class="cal-sessions">
+        ${day.sessions.slice(0, 3).map(sessionCardHtml).join("")}
+        ${day.sessions.length > 3 ? `<div class="cal-more">+${day.sessions.length - 3} more</div>` : ""}
+      </div>
+    </div>`;
+}
+
+function buildWeekCell(day) {
+  return `
+    <div class="cal-cell cal-cell--week ${day.isToday ? "is-today" : ""} ${day.sessions.length > 0 ? "has-sessions" : ""}" data-date="${day.date}">
+      <div class="week-cell-left">
+        <span class="week-cell-name">${day.dayName}</span>
+        <span class="cal-date ${day.isToday ? "today-dot" : ""}">${day.display}</span>
+        ${day.sessions.length > 0 ? `<span class="cal-count">${day.sessions.length}</span>` : ""}
+      </div>
+      <div class="cal-sessions">
+        ${day.sessions.slice(0, 3).map(sessionCardHtml).join("")}
+        ${day.sessions.length > 3 ? `<div class="cal-more">+${day.sessions.length - 3} more</div>` : ""}
+      </div>
+    </div>`;
+}
+
+function historyItemHtml(item) {
+  const itemLoad = computeLoad(item);
+  const itemTier = loadTier(itemLoad);
+  return `
+    <details class="history-item">
+      <summary class="history-summary">
+        <div class="history-left">
+          <span class="history-date">${formatDate(item.date)}</span>
+          <span class="history-sport badge">${esc(item.sport)}</span>
+        </div>
+        <div class="history-right">
+          <span class="history-load-badge">${esc(itemLoad)} <small>${esc(itemTier)}</small></span>
+          <span class="history-metric"><strong>${esc(item.distance)}</strong> km</span>
+          ${item.duration ? `<span class="history-metric"><strong>${esc(item.duration)}</strong> min</span>` : ""}
+          ${item.speed ? `<span class="history-metric"><strong>${esc(item.speed)}</strong> km/h</span>` : ""}
+        </div>
+      </summary>
+      <div class="history-body">
+        <div class="history-detail-grid">
+          <div class="history-detail"><span>Load score</span><strong>${esc(itemLoad)}</strong></div>
+          <div class="history-detail"><span>Tier</span><strong>${esc(itemTier)}</strong></div>
+          <div class="history-detail"><span>Sprints</span><strong>${esc(item.sprints)}</strong></div>
+          <div class="history-detail"><span>HR avg/max</span><strong>${esc(item.heartAvg)} / ${esc(item.heartMax)}</strong></div>
+          <div class="history-detail"><span>Accel/Decel</span><strong>${esc(item.accelerations)} / ${esc(item.decelerations)}</strong></div>
+          <div class="history-detail"><span>High-speed</span><strong>${esc(item.highSpeed)} m</strong></div>
+        </div>
+        ${item.notes ? `<p class="history-notes">${esc(item.notes)}</p>` : ""}
+      </div>
+    </details>`;
+}
+
+function statsForMonth(sessions, month, year) {
+  const monthSessions = sessions.filter((s) => {
+    const d = new Date(s.date);
+    return d.getMonth() === month && d.getFullYear() === year;
+  });
+  const totalLoad = monthSessions.reduce((sum, s) => sum + computeLoad(s), 0);
+  return {
+    monthSessions,
+    totalLoad,
+    avgLoad: monthSessions.length ? Math.round(totalLoad / monthSessions.length) : "--",
+  };
 }
 
 export function getCalendarState() {
@@ -50,6 +196,16 @@ export function getCalendarState() {
 export function changeMonth(direction) {
   const state = getState();
   const now = new Date();
+
+  // Week view scrolls 7 days at a time
+  if (currentView() === "week") {
+    const anchor = state.calendarAnchor || todayStr();
+    const a = new Date(`${anchor}T00:00:00`);
+    a.setDate(a.getDate() + (direction === "prev" ? -7 : 7));
+    setState({ ...state, calendarAnchor: toYMD(a) });
+    return;
+  }
+
   let month = state.calendarMonth ?? now.getMonth();
   let year = state.calendarYear ?? now.getFullYear();
 
@@ -64,24 +220,93 @@ export function changeMonth(direction) {
   setState({ ...state, calendarMonth: month, calendarYear: year });
 }
 
+export function setCalendarView(view) {
+  const state = getState();
+  setState({ ...state, calendarView: view });
+}
+
+// ── Live updates (no full re-render) ───────────────────────────────
+
+export function refreshTrackerDay(dateStr) {
+  const cell = document.querySelector(`.cal-cell[data-date="${dateStr}"]`);
+  if (!cell) return false;
+  const sessions = sessionsForSport().filter((s) => sessionDay(s) === dateStr);
+  const state = getState();
+  const now = new Date();
+  const calMonth = state.calendarMonth ?? now.getMonth();
+  const calYear = state.calendarYear ?? now.getFullYear();
+  const calDays = getCalendarDays(
+    sessionsForSport(),
+    calMonth,
+    calYear
+  ).filter((d) => d.date === dateStr);
+
+  const day = calDays[0];
+  if (day) {
+    cell.className = `cal-cell ${!day.isCurrentMonth ? "other-month" : ""} ${day.isToday ? "is-today" : ""} ${day.sessions.length > 0 ? "has-sessions" : ""} pulse`;
+    cell.innerHTML = `<div class="cal-cell-head">
+      <span class="cal-date ${day.isToday ? "today-dot" : ""}">${day.display}</span>
+      ${day.sessions.length > 0 ? `<span class="cal-count">${day.sessions.length}</span>` : ""}
+    </div>
+    <div class="cal-sessions">
+      ${day.sessions.slice(0, 3).map(sessionCardHtml).join("")}
+      ${day.sessions.length > 3 ? `<div class="cal-more">+${day.sessions.length - 3} more</div>` : ""}
+    </div>`;
+  }
+  // Clear the pulse so it can replay on later saves
+  setTimeout(() => cell.classList.remove("pulse"), 1000);
+  return true;
+}
+
+export function refreshTrackerStats() {
+  const state = getState();
+  const now = new Date();
+  const calMonth = state.calendarMonth ?? now.getMonth();
+  const calYear = state.calendarYear ?? now.getFullYear();
+  const sessions = sessionsForSport();
+  const { monthSessions, totalLoad, avgLoad } = statsForMonth(sessions, calMonth, calYear);
+
+  const values = document.querySelectorAll(".stats-grid .stat-value");
+  if (values.length === 4) {
+    values[0].innerHTML = `${monthSessions.length}<small>sessions</small>`;
+    values[1].innerHTML = `${sumBy(monthSessions, "distance").toFixed(1)}<small>km total</small>`;
+    values[2].innerHTML = `${totalLoad.toLocaleString()}<small>total load</small>`;
+    values[3].innerHTML = `${avgLoad}<small>avg load</small>`;
+  }
+}
+
+export function prependHistoryItem(session) {
+  const list = document.querySelector(".history-list");
+  if (!list) {
+    // History was previously empty — rebuild the section
+    const panel = document.querySelector(".history-panel");
+    if (panel) {
+      const sessions = sessionsForSport();
+      panel.innerHTML = `<div class="panel-heading">
+          <h2>Session history</h2>
+        </div>
+        <div class="history-list">${sessions.slice().reverse().map(historyItemHtml).join("")}</div>`;
+    }
+    return;
+  }
+  list.insertAdjacentHTML("afterbegin", historyItemHtml(session));
+}
+
 export function renderTracker() {
   const state = getState();
   const sport = state.selectedSport || SPORTS[0];
-  const sessions = state.sessions.filter((item) => item.sport === sport);
+  const sessions = sessionsForSport();
 
   const now = new Date();
   const calMonth = state.calendarMonth ?? now.getMonth();
   const calYear = state.calendarYear ?? now.getFullYear();
 
-  const calendarDays = getCalendarDays(sessions, calMonth, calYear);
-
-  const monthSessions = sessions.filter((s) => {
-    const d = new Date(s.date);
-    return d.getMonth() === calMonth && d.getFullYear() === calYear;
-  });
-
-  const totalLoad = monthSessions.reduce((sum, s) => sum + computeLoad(s), 0);
-  const avgLoad = monthSessions.length ? Math.round(totalLoad / monthSessions.length) : "--";
+  const view = currentView();
+  const calendarDays =
+    view === "week"
+      ? weekDaysFor(state.calendarAnchor || todayStr(), sessions)
+      : getCalendarDays(sessions, calMonth, calYear);
+  const { monthSessions, totalLoad, avgLoad } = statsForMonth(sessions, calMonth, calYear);
 
   return layout(
     "Session tracker",
@@ -99,49 +324,30 @@ export function renderTracker() {
     <div class="tracker-layout">
       <section class="panel calendar-panel">
         <div class="calendar-nav">
-          <button class="icon-button" id="cal-prev" type="button" aria-label="Previous month">&larr;</button>
-          <h2 class="calendar-title">${monthLabel(calMonth, calYear)}</h2>
-          <button class="icon-button" id="cal-next" type="button" aria-label="Next month">&rarr;</button>
+          <button class="icon-button" id="cal-prev" type="button" aria-label="Previous">&larr;</button>
+          <div class="calendar-nav-center">
+            <h2 class="calendar-title">${view === "week" ? weekLabel(state.calendarAnchor || todayStr()) : monthLabel(calMonth, calYear)}</h2>
+            <div class="view-toggle" aria-label="Calendar view">
+              <button class="view-toggle-btn ${view === "week" ? "is-active" : ""}" data-cal-view="week" type="button">Week</button>
+              <button class="view-toggle-btn ${view === "month" ? "is-active" : ""}" data-cal-view="month" type="button">Month</button>
+            </div>
+          </div>
+          <button class="icon-button" id="cal-next" type="button" aria-label="Next">&rarr;</button>
         </div>
         <div class="calendar-grid">
           <div class="calendar-header">
-            <div class="cal-day-name">Sun</div>
+            ${view === "week"
+              ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<div class="cal-day-name">${d}</div>`).join("")
+              : `<div class="cal-day-name">Sun</div>
             <div class="cal-day-name">Mon</div>
             <div class="cal-day-name">Tue</div>
             <div class="cal-day-name">Wed</div>
             <div class="cal-day-name">Thu</div>
             <div class="cal-day-name">Fri</div>
-            <div class="cal-day-name">Sat</div>
+            <div class="cal-day-name">Sat</div>`}
           </div>
-          <div class="calendar-body">
-            ${calendarDays
-              .map(
-                (day) => `
-              <div class="cal-cell ${!day.isCurrentMonth ? "other-month" : ""} ${day.isToday ? "is-today" : ""} ${day.sessions.length > 0 ? "has-sessions" : ""}" data-date="${day.date}">
-                <div class="cal-cell-head">
-                  <span class="cal-date ${day.isToday ? "today-dot" : ""}">${day.display}</span>
-                  ${day.sessions.length > 0 ? `<span class="cal-count">${day.sessions.length}</span>` : ""}
-                </div>
-                <div class="cal-sessions">
-                  ${day.sessions
-                    .slice(0, 3)
-                    .map(
-                      (s) => {
-                        const load = computeLoad(s);
-                        const tier = loadTier(load);
-                        return `
-                    <div class="cal-session-card">
-                      <span class="cal-session-load">${esc(load)}</span>
-                      <span class="cal-session-tier">${esc(tier)}</span>
-                    </div>`;
-                      }
-                    )
-                    .join("")}
-                  ${day.sessions.length > 3 ? `<div class="cal-more">+${day.sessions.length - 3} more</div>` : ""}
-                </div>
-              </div>`
-              )
-              .join("")}
+          <div class="calendar-body ${view === "week" ? "is-week" : ""}">
+            ${(view === "week" ? calendarDays.map(buildWeekCell) : calendarDays.map(buildDayCell)).join("")}
           </div>
         </div>
       </section>
@@ -159,7 +365,7 @@ export function renderTracker() {
             <div class="form-row">
               <div class="form-field">
                 <label class="field-label" for="f-date">Date</label>
-                <input class="field-input" id="f-date" name="date" type="date" data-validate="required">
+                <input class="field-input" id="f-date" name="date" type="date" value="${todayStr()}" data-validate="required">
               </div>
               <div class="form-field">
                 <label class="field-label" for="f-distance">Distance</label>
@@ -271,38 +477,7 @@ export function renderTracker() {
           ? `<div class="history-list">${sessions
               .slice()
               .reverse()
-              .map(
-                (item) => {
-                  const itemLoad = computeLoad(item);
-                  const itemTier = loadTier(itemLoad);
-                  return `
-            <details class="history-item">
-              <summary class="history-summary">
-                <div class="history-left">
-                  <span class="history-date">${formatDate(item.date)}</span>
-                  <span class="history-sport badge">${esc(item.sport)}</span>
-                </div>
-                <div class="history-right">
-                  <span class="history-load-badge">${esc(itemLoad)} <small>${esc(itemTier)}</small></span>
-                  <span class="history-metric"><strong>${esc(item.distance)}</strong> km</span>
-                  ${item.duration ? `<span class="history-metric"><strong>${esc(item.duration)}</strong> min</span>` : ""}
-                  ${item.speed ? `<span class="history-metric"><strong>${esc(item.speed)}</strong> km/h</span>` : ""}
-                </div>
-              </summary>
-              <div class="history-body">
-                <div class="history-detail-grid">
-                  <div class="history-detail"><span>Load score</span><strong>${esc(itemLoad)}</strong></div>
-                  <div class="history-detail"><span>Tier</span><strong>${esc(itemTier)}</strong></div>
-                  <div class="history-detail"><span>Sprints</span><strong>${esc(item.sprints)}</strong></div>
-                  <div class="history-detail"><span>HR avg/max</span><strong>${esc(item.heartAvg)} / ${esc(item.heartMax)}</strong></div>
-                  <div class="history-detail"><span>Accel/Decel</span><strong>${esc(item.accelerations)} / ${esc(item.decelerations)}</strong></div>
-                  <div class="history-detail"><span>High-speed</span><strong>${esc(item.highSpeed)} m</strong></div>
-                </div>
-                ${item.notes ? `<p class="history-notes">${esc(item.notes)}</p>` : ""}
-              </div>
-            </details>`;
-                }
-              )
+              .map(historyItemHtml)
               .join("")}</div>`
           : emptyState(
               "No sessions yet",

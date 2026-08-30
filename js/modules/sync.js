@@ -10,6 +10,8 @@
  * (dynamic import) to avoid circular dependencies.
  */
 
+import { apiBase } from "./config.js";
+
 let lastPush = Date.now();
 
 /**
@@ -50,7 +52,7 @@ export async function fetchRemoteState() {
   if (!token) return null;
 
   try {
-    const res = await fetch("/api/state", {
+    const res = await fetch(`${apiBase()}/api/state`, {
       method: "GET",
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -96,7 +98,7 @@ async function flushToServer(snapshot, keepalive = false) {
   if (!token) return;
 
   try {
-    await fetch("/api/state", {
+    await fetch(`${apiBase()}/api/state`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",

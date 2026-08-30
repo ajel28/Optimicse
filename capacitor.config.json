@@ -1,0 +1,9 @@
+{
+  "appId": "com.optimicse.app",
+  "appName": "OptimiCSe",
+  "webDir": "www",
+  "backgroundColor": "#0c0b13",
+  "server": {
+    "androidScheme": "https"
+  }
+}

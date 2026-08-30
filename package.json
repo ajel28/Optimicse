@@ -5,11 +5,17 @@
   "type": "module",
   "main": "server/server.js",
   "scripts": {
-    "start": "node server/server.js"
+    "start": "node server/server.js",
+    "build:www": "node scripts/build-www.mjs",
+    "cap:sync": "node scripts/build-www.mjs && cap sync"
   },
   "dependencies": {
+    "@capacitor/core": "^7.0.0",
     "express": "^4.21.2",
     "jose": "^5.9.6",
     "pg": "^8.23.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
   }
 }

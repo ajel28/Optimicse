@@ -7,6 +7,50 @@ function getInitial(name, email) {
   return n.charAt(0).toUpperCase() || "?";
 }
 
+export function cmToFtIn(cm) {
+  if (!cm || isNaN(cm) || cm <= 0) return { ft: "", inch: "" };
+  const totalIn = cm / 2.54;
+  let ft = Math.floor(totalIn / 12);
+  let inch = Math.round(totalIn % 12);
+  if (inch >= 12) {
+    ft += 1;
+    inch = 0;
+  }
+  return { ft, inch };
+}
+
+export function ftInToCm(ft, inch) {
+  const f = parseFloat(ft) || 0;
+  const i = parseFloat(inch) || 0;
+  return Math.round((f * 30.48 + i * 2.54) * 10) / 10;
+}
+
+export function renderHeightInputs() {
+  const state = getState();
+  const p = state.profile || {};
+  const heightUnit = p.heightUnit || "cm";
+  const heightCm = parseFloat(p.height) || "";
+
+  if (heightUnit === "cm") {
+    return `<div class="field-unit-wrap">
+      <input class="field-input" id="pf-height" name="height" type="number" inputmode="decimal" min="60" max="260" step="0.1" placeholder="175" value="${esc(heightCm)}">
+      <span class="field-unit">cm</span>
+    </div>`;
+  }
+
+  const { ft, inch } = cmToFtIn(heightCm);
+  return `<div class="segmented-input">
+    <div class="field-unit-wrap">
+      <input class="field-input" id="pf-height-ft" name="heightFt" type="number" inputmode="numeric" min="3" max="8" step="1" placeholder="5" value="${esc(ft)}">
+      <span class="field-unit">ft</span>
+    </div>
+    <div class="field-unit-wrap">
+      <input class="field-input" id="pf-height-in" name="heightIn" type="number" inputmode="numeric" min="0" max="11" step="1" placeholder="10" value="${esc(inch)}">
+      <span class="field-unit">in</span>
+    </div>
+  </div>`;
+}
+
 function profileField(name, label, type, value, extra = "") {
   return `<div class="form-field">
     <label class="field-label" for="pf-${name}">${esc(label)}</label>
@@ -78,12 +122,17 @@ export function renderProfile() {
               ${isCoach
                 ? `${profileField("organization", "Team / Organization", "text", p.organization, 'placeholder="FC Barcelona"')}
                    ${profileField("sportsCoached", "Sports coached", "text", p.sportsCoached, 'placeholder="Soccer, Track"')}`
-                : `${profileField("height", "Height", "text", p.height, 'placeholder="175"')}
+                : `<div class="form-field">
+                     <label class="field-label">Height</label>
+                     <div class="height-inputs" id="pf-height-inputs">
+                       ${renderHeightInputs()}
+                     </div>
+                   </div>
                    <div class="form-field">
                      <label class="field-label">Height unit</label>
-                     <div class="unit-toggle">
+                     <div class="unit-toggle" id="pf-height-unit-toggle">
                        <label class="unit-option"><input type="radio" name="heightUnit" value="cm" ${(p.heightUnit || "cm") === "cm" ? "checked" : ""}><span>cm</span></label>
-                       <label class="unit-option"><input type="radio" name="heightUnit" value="ft" ${p.heightUnit === "ft" ? "checked" : ""}><span>ft/in</span></label>
+                       <label class="unit-option"><input type="radio" name="heightUnit" value="ft" ${p.heightUnit === "ft" ? "checked" : ""}><span>ft / in</span></label>
                      </div>
                    </div>
                    ${profileField("weight", "Weight", "text", p.weight, 'placeholder="70"')}

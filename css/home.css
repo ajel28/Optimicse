@@ -21,10 +21,11 @@
 .brand {
   align-items: center;
   display: flex;
+  font-family: var(--font-display);
   font-size: var(--text-sm);
   font-weight: 700;
   gap: var(--space-3);
-  letter-spacing: 0.13em;
+  letter-spacing: 0.1em;
 }
 
 .accent,
@@ -36,15 +37,16 @@ em {
 .brand-mark {
   align-items: end;
   display: flex;
-  gap: 2px;
+  gap: 3px;
   height: 21px;
 }
 
 .brand-mark i {
   background: var(--purple);
+  border-radius: 99px;
   display: block;
   height: 12px;
-  width: 4px;
+  width: 5px;
 }
 
 .brand-mark i:nth-child(2) {
@@ -66,21 +68,12 @@ em {
 .main-nav a {
   color: var(--muted);
   font-size: var(--text-xs);
-  letter-spacing: 0.06em;
-  padding: var(--space-2) 0;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  padding: var(--space-3) var(--space-2);
   position: relative;
   transition: color var(--transition-fast);
-}
-
-.main-nav a::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 0;
-  height: 2px;
-  background: var(--purple-2);
-  transition: width var(--transition-base);
+  border-radius: var(--radius-full);
 }
 
 .main-nav a:hover,
@@ -93,17 +86,30 @@ em {
   width: 100%;
 }
 
+.main-nav a::after {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  left: 0;
+  width: 0;
+  height: 2px;
+  background: var(--purple-2);
+  border-radius: 99px;
+  transition: width var(--transition-base);
+}
+
 .nav-account {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  color: var(--text) !important;
-  padding: var(--space-3) var(--space-4);
-  transition: border-color var(--transition-fast), background var(--transition-fast);
+  background: var(--purple-2);
+  border: 1px solid var(--purple-2);
+  color: var(--ink) !important;
+  padding: var(--space-3) var(--space-5);
+  transition: background var(--transition-base), box-shadow var(--transition-base);
 }
 
 .nav-account:hover {
-  border-color: var(--purple-2);
-  background: var(--nav-bg-accent);
+  background: #c084fc;
+  border-color: #c084fc;
+  box-shadow: var(--shadow-glow);
 }
 
 .menu-button {
@@ -277,7 +283,7 @@ em {
   }
 
   h1 {
-    font-size: 58px;
+    font-size: var(--text-5xl);
   }
 
   .hero-foot {

@@ -3,6 +3,7 @@ import { button, esc, emptyState } from "../utils.js";
 import { layout } from "../router.js";
 import { computeLoad, loadTier } from "../load.js";
 import { recommendNextSession } from "../nextSession.js";
+import { getTrainingInsight } from "../ai.js";
 
 function typeColor(type) {
   if (type === "recovery") return "var(--success)";
@@ -60,6 +61,9 @@ export function renderInsights() {
   }
   if (rec.daysSinceLast !== null && rec.daysSinceLast > 2) readiness += 10;
   readiness = Math.max(40, Math.min(98, readiness));
+
+  // Populate the AI panel once the page HTML is in the DOM.
+  setTimeout(refreshAiInsights, 0);
 
   return layout(
     "Your insights",
@@ -129,6 +133,21 @@ export function renderInsights() {
       </div>
     </section>
 
+    <!-- ── AI training insight ─────────────────────────────── -->
+    <section class="panel ai-panel" id="ai-panel">
+      <div class="ai-panel-header">
+        <div>
+          <span class="eyebrow">AI Training Insight</span>
+          <h2 class="ai-headline">Reading your data&hellip;</h2>
+        </div>
+        <button class="icon-button" id="ai-regenerate" type="button" title="Regenerate insight" aria-label="Regenerate insight">&#8635;</button>
+      </div>
+      <div class="ai-findings">
+        <p class="ai-loading">Analyzing your ${esc(sport)} session history&hellip;</p>
+      </div>
+      <span class="ai-source"></span>
+    </section>
+
     <!-- ── Stats cards ────────────────────────────────────── -->
     <div class="insight-cards">
       <article class="panel">
@@ -172,4 +191,48 @@ export function renderInsights() {
 
     ${state.user ? `<div style="margin-top: var(--space-12); text-align: center;"><button class="button button--ghost" id="logout-button" type="button">Log out</button></div>` : ""}`
   );
+}
+
+export function refreshAiInsights() {
+  const state = getState();
+  const panel = document.getElementById("ai-panel");
+  if (!panel) return;
+  const sport = state.selectedSport || "Soccer";
+  const sessions = (state.sessions || []).filter((s) => s.sport === sport);
+
+  const loading = panel.querySelector(".ai-findings");
+  if (loading && !panel.classList.contains("is-loaded")) {
+    loading.innerHTML = `<p class="ai-loading">Analyzing your ${esc(sport)} session history&hellip;</p>`;
+  }
+
+  getTrainingInsight({ sessions, sport }).then((insight) => {
+    if (!document.body.contains(panel)) return;
+    panel.classList.add("is-loaded");
+    const headline = panel.querySelector(".ai-headline");
+    const list = panel.querySelector(".ai-findings");
+    if (headline) headline.textContent = insight.headline;
+    if (list) {
+      list.innerHTML = insight.findings
+        .map(
+          (f) => `
+          <article class="ai-finding">
+            <span class="ai-finding-icon">${f.icon}</span>
+            <div>
+              <strong>${esc(f.heading)}</strong>
+              <p>${esc(f.body)}</p>
+            </div>
+          </article>`
+        )
+        .join("");
+    }
+    const src = panel.querySelector(".ai-source");
+    if (src) {
+      const t = new Date(insight.generatedAt);
+      src.textContent = `Generated ${insight.source === "live" ? "by the insight model" : "locally from your data"} at ${t.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+    }
+  }).catch(() => {
+    if (!document.body.contains(panel)) return;
+    const list = panel.querySelector(".ai-findings");
+    if (list) list.innerHTML = `<p class="ai-loading">Could not generate an insight just now.</p>`;
+  });
 }

@@ -8,7 +8,10 @@ import { navigate, showToast } from "./router.js";
 import { getState, setState, switchUser, SPORTS } from "./state.js";
 import { debounce, esc } from "./utils.js";
 import { validateField, validateForm, clearFormErrors } from "./validation.js";
-import { changeMonth } from "./renderers/tracker.js";
+import { changeMonth, refreshTrackerDay, refreshTrackerStats, prependHistoryItem, todayStr, setCalendarView } from "./renderers/tracker.js";
+import { renderHeightInputs, cmToFtIn, ftInToCm } from "./renderers/profile.js";
+import { refreshAiInsights } from "./renderers/insights.js";
+import { isNative, pickPhoto } from "./native.js";
 import { computeLoad } from "./load.js";
 import {
   loginWithRedirect,
@@ -156,6 +159,17 @@ function bindTrackerEvents(cleanupFunctions) {
     cleanupFunctions.push(() => sportSelect.removeEventListener("change", handleSportChange));
   }
 
+  // Calendar week/month view toggle
+  const viewButtons = document.querySelectorAll(".view-toggle-btn");
+  viewButtons.forEach((btn) => {
+    const handleView = () => {
+      setCalendarView(btn.dataset.calView);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    };
+    btn.addEventListener("click", handleView);
+    cleanupFunctions.push(() => btn.removeEventListener("click", handleView));
+  });
+
   // Session form submission
   if (sessionForm) {
     const handleSubmit = (e) => {
@@ -184,7 +198,7 @@ function bindTrackerEvents(cleanupFunctions) {
       
       const session = {
         id: Date.now().toString(),
-        date: new Date().toISOString(),
+        date: formData.get("date") || todayStr(),
         sport: state.selectedSport,
         distance: parseFloat(formData.get("distance")) || 0,
         sprints: parseFloat(formData.get("sprints")) || 0,
@@ -205,6 +219,15 @@ function bindTrackerEvents(cleanupFunctions) {
       setState({ ...state, sessions });
 
       sessionForm.reset();
+      // Default the date field back to today so it's never empty
+      const dateField = document.querySelector("#f-date");
+      if (dateField) dateField.value = todayStr();
+
+      // Live update: affected day cell + stats + history, no reload
+      refreshTrackerDay(session.date);
+      refreshTrackerStats();
+      prependHistoryItem(session);
+
       showToast("Session saved successfully");
     };
 
@@ -321,6 +344,12 @@ function bindDevelopmentEvents(cleanupFunctions) {
       button.disabled = true;
 
       showToast("Drill marked as completed!");
+
+      // Live-update the completion counters in the section bar
+      const countHeading = document.querySelector(".section-bar h2");
+      const countBadge = document.querySelector(".drill-section .badge");
+      if (countHeading) countHeading.textContent = `${newCompleted.length} completed`;
+      if (countBadge) countBadge.textContent = `${newCompleted.length} / ${document.querySelectorAll(".drill-card").length} complete`;
     };
 
     button.addEventListener("click", handleDrillAction);
@@ -538,6 +567,17 @@ function bindAuthEvents(cleanupFunctions) {
 
 function bindInsightsEvents(cleanupFunctions) {
   const logoutButton = document.querySelector("#logout-button");
+  const regenerateBtn = document.querySelector("#ai-regenerate");
+
+  if (regenerateBtn) {
+    const handleRegenerate = () => {
+      regenerateBtn.disabled = true;
+      refreshAiInsights();
+      setTimeout(() => { regenerateBtn.disabled = false; }, 1200);
+    };
+    regenerateBtn.addEventListener("click", handleRegenerate);
+    cleanupFunctions.push(() => regenerateBtn.removeEventListener("click", handleRegenerate));
+  }
 
   if (logoutButton) {
     const handleLogout = async () => {
@@ -562,6 +602,32 @@ function bindProfileEvents(cleanupFunctions) {
   const bioTextarea = document.querySelector("#pf-bio");
 
   // Photo upload
+  const applyPhotoDataUrl = (dataUrl) => {
+    const state = getState();
+    const profile = { ...(state.profile || {}), photo: dataUrl };
+    setState({ ...state, profile });
+
+    if (photoPreview) {
+      photoPreview.innerHTML = `<img src="${dataUrl}" alt="Profile photo">`;
+    }
+
+    // Add remove button if not present
+    if (!removePhoto) {
+      const wrap = photoPreview.closest(".profile-photo-section");
+      if (wrap) {
+        const btn = document.createElement("button");
+        btn.className = "button button--ghost profile-remove-photo";
+        btn.id = "remove-photo";
+        btn.type = "button";
+        btn.textContent = "Remove photo";
+        wrap.appendChild(btn);
+        btn.addEventListener("click", handleRemovePhoto);
+      }
+    }
+
+    showToast("Photo updated");
+  };
+
   if (photoInput) {
     const handlePhoto = (e) => {
       const file = e.target.files?.[0];
@@ -592,37 +658,39 @@ function bindProfileEvents(cleanupFunctions) {
       }
 
       const reader = new FileReader();
-      reader.onload = () => {
-        const dataUrl = reader.result;
-        const state = getState();
-        const profile = { ...(state.profile || {}), photo: dataUrl };
-        setState({ ...state, profile });
-
-        if (photoPreview) {
-          photoPreview.innerHTML = `<img src="${dataUrl}" alt="Profile photo">`;
-        }
-
-        // Add remove button if not present
-        if (!removePhoto) {
-          const wrap = photoPreview.closest(".profile-photo-section");
-          if (wrap) {
-            const btn = document.createElement("button");
-            btn.className = "button button--ghost profile-remove-photo";
-            btn.id = "remove-photo";
-            btn.type = "button";
-            btn.textContent = "Remove photo";
-            wrap.appendChild(btn);
-            btn.addEventListener("click", handleRemovePhoto);
-          }
-        }
-
-        showToast("Photo updated");
-      };
+      reader.onload = () => applyPhotoDataUrl(reader.result);
       reader.readAsDataURL(file);
     };
 
     photoInput.addEventListener("change", handlePhoto);
     cleanupFunctions.push(() => photoInput.removeEventListener("change", handlePhoto));
+
+    // Native shell: tapping the overlay drives the camera / gallery
+    if (isNative()) {
+      const overlay = document.querySelector("#photo-overlay");
+      const handleNativeTap = async (e) => {
+        e.preventDefault();
+        const result = await pickPhoto();
+        if (!result || !result.dataUrl) return;
+        const estimatedBytes = Math.round(result.dataUrl.length * 0.75);
+        if (estimatedBytes > 5 * 1024 * 1024) {
+          if (photoMessage) {
+            photoMessage.textContent = "Image must be under 5 MB";
+            photoMessage.className = "form-message error";
+          }
+          return;
+        }
+        if (photoMessage) {
+          photoMessage.textContent = "";
+          photoMessage.className = "form-message";
+        }
+        applyPhotoDataUrl(result.dataUrl);
+      };
+      if (overlay) {
+        overlay.addEventListener("click", handleNativeTap);
+        cleanupFunctions.push(() => overlay.removeEventListener("click", handleNativeTap));
+      }
+    }
   }
 
   // Photo remove
@@ -662,6 +730,64 @@ function bindProfileEvents(cleanupFunctions) {
     cleanupFunctions.push(() => bioTextarea.removeEventListener("input", updateCount));
   }
 
+  // Height unit toggle → convert between cm and ft/in in place
+  const heightUnitToggle = document.querySelector("#pf-height-unit-toggle");
+  if (heightUnitToggle) {
+    const handleHeightUnit = (e) => {
+      if (!e.target.matches("input[name='heightUnit']")) return;
+      const targetUnit = e.target.value;
+      const state = getState();
+      const profile = { ...(state.profile || {}), heightUnit: targetUnit };
+      const container = document.querySelector("#pf-height-inputs");
+      if (!container) return;
+
+      // Read current value so switching units never loses it
+      const heightCmInput = container.querySelector("#pf-height");
+      if (targetUnit === "cm") {
+        const ft = container.querySelector("#pf-height-ft")?.value;
+        const inch = container.querySelector("#pf-height-in")?.value;
+        profile.height = heightCmInput ? heightCmInput.value : ftInToCm(ft, inch);
+      } else {
+        profile.height = heightCmInput ? heightCmInput.value : profile.height;
+      }
+
+      const prevHeightUnit = getState().profile?.heightUnit || "cm";
+      if (prevHeightUnit !== targetUnit) {
+        setState({ ...getState(), profile });
+      }
+
+      container.innerHTML = renderHeightInputs();
+
+      if (targetUnit === "cm") {
+        const cmInput = container.querySelector("#pf-height");
+        if (cmInput) cmInput.focus();
+      }
+    };
+    heightUnitToggle.addEventListener("change", handleHeightUnit);
+    cleanupFunctions.push(() => heightUnitToggle.removeEventListener("change", handleHeightUnit));
+  }
+
+  // Inches overflow: typing 12+ rolls into the feet field
+  const heightInInput = document.querySelector("#pf-height-in");
+  if (heightInInput) {
+    const handleRoll = () => {
+      const ftField = document.querySelector("#pf-height-ft");
+      if (!ftField) return;
+      let inches = parseInt(heightInInput.value, 10) || 0;
+      let feet = parseInt(ftField.value, 10) || 0;
+      if (inches >= 12) {
+        feet += Math.floor(inches / 12);
+        inches = inches % 12;
+        ftField.value = feet;
+        heightInInput.value = inches;
+      }
+      if (inches < 0) heightInInput.value = 0;
+      if (feet > 8) ftField.value = 8;
+    };
+    heightInInput.addEventListener("input", handleRoll);
+    cleanupFunctions.push(() => heightInInput.removeEventListener("input", handleRoll));
+  }
+
   // Profile form save
   if (profileForm) {
     const handleSave = (e) => {
@@ -687,6 +813,11 @@ function bindProfileEvents(cleanupFunctions) {
 
       const formData = new FormData(profileForm);
       const state = getState();
+      const heightUnit = formData.get("heightUnit") || "cm";
+      const height =
+        heightUnit === "cm"
+          ? formData.get("height") || ""
+          : ftInToCm(formData.get("heightFt"), formData.get("heightIn"));
 
       const profile = {
         ...(state.profile || {}),
@@ -695,8 +826,8 @@ function bindProfileEvents(cleanupFunctions) {
         dob: formData.get("dob") || "",
         sport: formData.get("sport") || state.selectedSport,
         position: formData.get("position") || "",
-        height: formData.get("height") || "",
-        heightUnit: formData.get("heightUnit") || "cm",
+        height,
+        heightUnit,
         weight: formData.get("weight") || "",
         weightUnit: formData.get("weightUnit") || "kg",
         dominant: formData.get("dominant") || "",

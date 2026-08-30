@@ -29,14 +29,15 @@
 .drill-card {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-2xl);
   overflow: hidden;
-  transition: border-color var(--transition-base), box-shadow var(--transition-base);
+  transition: border-color var(--transition-base), box-shadow var(--transition-base), transform var(--transition-base);
 }
 
 .drill-card:hover {
   border-color: var(--purple-overlay-hover);
   box-shadow: var(--shadow-md);
+  transform: translateY(-3px);
 }
 
 .video-frame {

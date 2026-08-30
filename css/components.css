@@ -2,9 +2,10 @@
 
 .eyebrow {
   color: var(--purple-2);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--text-xs);
-  letter-spacing: 0.12em;
+  font-weight: 600;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
@@ -26,10 +27,17 @@ p {
 }
 
 h1,
-h2 {
-  font-weight: 500;
-  letter-spacing: -0.06em;
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
   line-height: var(--leading-tight);
+}
+
+h1,
+h2 {
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 h1 {
@@ -42,7 +50,8 @@ h2 {
 
 h3 {
   font-size: var(--text-2xl);
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 p {
@@ -63,15 +72,24 @@ p {
   border: 1px solid transparent;
   cursor: pointer;
   display: inline-flex;
+  font-family: var(--font-display);
   font-size: var(--text-sm);
-  font-weight: 500;
+  font-weight: 600;
   gap: var(--space-4);
   justify-content: space-between;
-  letter-spacing: 0.04em;
-  padding: var(--space-4) var(--space-5);
-  transition: background var(--transition-base), border-color var(--transition-base), color var(--transition-base), box-shadow var(--transition-base);
-  border-radius: var(--radius-md);
-  min-height: 44px;
+  letter-spacing: 0.02em;
+  padding: var(--space-4) var(--space-6);
+  transition: background var(--transition-base), border-color var(--transition-base), color var(--transition-base), box-shadow var(--transition-base), transform var(--transition-fast);
+  border-radius: var(--radius-full);
+  min-height: 48px;
+}
+
+.button:hover:not(:disabled):not([aria-disabled="true"]) {
+  transform: translateY(-1px);
+}
+
+.button:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: translateY(0);
 }
 
 .button:disabled,
@@ -191,10 +209,11 @@ p {
   border-bottom: 1px solid var(--purple);
   color: var(--purple-2);
   cursor: pointer;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--text-xs);
+  font-weight: 600;
   letter-spacing: 0.06em;
-  padding: var(--space-1) 0;
+  padding: var(--space-2) 0;
   text-transform: uppercase;
   transition: color var(--transition-fast), border-color var(--transition-fast);
 }
@@ -218,14 +237,17 @@ p {
 
 .badge,
 .tag-row span {
-  border: 1px solid rgba(168, 85, 247, 0.38);
+  border: 1px solid rgba(168, 85, 247, 0.32);
   color: var(--purple-2);
   display: inline-block;
-  font: var(--text-xs) var(--font-mono);
-  padding: var(--space-2) var(--space-3);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  padding: var(--space-2) var(--space-4);
   text-transform: uppercase;
-  border-radius: var(--radius-sm);
-  line-height: 1;
+  border-radius: var(--radius-full);
+  line-height: 1.4;
 }
 
 .tag-row {
@@ -248,8 +270,9 @@ p {
 .panel {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-2xl);
   padding: var(--space-6);
+  box-shadow: var(--shadow-sm);
 }
 
 .panel-heading,
@@ -275,8 +298,10 @@ p {
 .label {
   color: var(--muted);
   display: block;
-  font: var(--text-xs) var(--font-mono);
-  letter-spacing: 0.08em;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   margin-bottom: var(--space-2);
 }
@@ -286,14 +311,14 @@ select,
 textarea {
   background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   color: var(--text);
   margin-top: var(--space-2);
   outline: none;
   padding: var(--space-3) var(--space-4);
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
   width: 100%;
-  min-height: 44px;
+  min-height: 48px;
 }
 
 .input:focus,
@@ -387,11 +412,12 @@ legend {
   border: 1px solid var(--line);
   color: var(--muted);
   display: block;
-  font: var(--text-sm) var(--font-sans);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
   letter-spacing: 0;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
   text-transform: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
 
@@ -522,7 +548,9 @@ legend {
 
 .form-message {
   color: var(--purple-2);
-  font: var(--text-xs) var(--font-mono);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 500;
   min-height: 16px;
   margin-top: var(--space-3);
 }
