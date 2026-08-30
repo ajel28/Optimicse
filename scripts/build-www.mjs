@@ -21,7 +21,7 @@ const API_URL = process.env.OPTIMICSE_API_URL || "https://optimicse.onrender.com
 const WWW = join(ROOT, "www");
 
 const shellFiles = ["index.html", "styles.css"];
-const shellDirs = ["css", "js"];
+const shellDirs = ["css", "js", "assets"];
 
 await rm(WWW, { recursive: true, force: true });
 await mkdir(WWW, { recursive: true });
