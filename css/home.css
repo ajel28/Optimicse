@@ -32,13 +32,13 @@ em {
 
 .brand-img {
   display: block;
-  height: 56px;
+  height: 96px;
   width: auto;
 }
 
 @media (max-width: 767px) {
   .brand-img {
-    height: 38px;
+    height: 64px;
   }
 }
 
