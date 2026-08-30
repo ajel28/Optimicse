@@ -1,5 +1,5 @@
-import { getState, setState, DRILLS, AREA_GROUPS } from "../state.js";
-import { button, esc, emptyState, classNames } from "../utils.js";
+import { getState, DRILLS, SOCCER_FILTERS, DRILL_LEVELS } from "../state.js";
+import { esc } from "../utils.js";
 import { suggestDrillsSync } from "../ai.js";
 import { layout } from "../router.js";
 
@@ -27,31 +27,76 @@ function drillCard(drill, completed, reason, suggested) {
     </article>`;
 }
 
-function renderSuggestions(state) {
-  const { suggested } = suggestDrillsSync({
-    drills: DRILLS,
-    selectedAreas: state.drills.focus || [],
-    sport: state.selectedSport,
+function selectedSheet(state) {
+  return {
+    skills: state.drills.focus || [],
+    levels: state.drills.levels || [],
+  };
+}
+
+function matchesFilter(drill, sheet) {
+  const okSkill = !sheet.skills.length || drill.areas.some((a) => sheet.skills.includes(a));
+  const okLevel = !sheet.levels.length || sheet.levels.includes(drill.level);
+  return okSkill && okLevel;
+}
+
+function renderFilterBar(sheet, matchedCount) {
+  const chip = (group, value, active) => `
+    <button class="filter-chip${active ? " is-active" : ""}" data-filter="${esc(group)}" data-value="${esc(value)}" type="button" aria-pressed="${active ? "true" : "false"}">${esc(value)}</button>`;
+
+  const skillGroups = Object.entries(SOCCER_FILTERS)
+    .map(
+      ([group, skills]) => `
+      <div class="filter-group">
+        <span class="filter-label">${esc(group)}</span>
+        ${skills.map((s) => chip("skill", s, sheet.skills.includes(s))).join("")}
+      </div>`
+    )
+    .join("");
+
+  return `<div class="filter-bar" id="filter-bar">
+    <div class="filter-bar-head">
+      <span class="eyebrow">Premade filters</span>
+      <button class="text-action" id="filter-clear" type="button" ${sheet.skills.length || sheet.levels.length ? "" : "disabled"}>Clear filters</button>
+    </div>
+    <div class="filter-groups">${skillGroups}</div>
+    <div class="filter-group">
+      <span class="filter-label">Level</span>
+      ${DRILL_LEVELS.map((l) => chip("level", l, sheet.levels.includes(l))).join("")}
+    </div>
+    <p class="filter-count" role="status">${matchedCount} drill${matchedCount === 1 ? "" : "s"} in the library${sheet.skills.length || sheet.levels.length ? " for your filters" : ""}.</p>
+  </div>`;
+}
+
+function picksFor(state, sheet, pool) {
+  return suggestDrillsSync({
+    drills: pool,
+    selectedAreas: sheet.skills,
+    sport: "Soccer",
     sessions: state.sessions,
     completed: state.drills.completed || [],
     goalCount: 3,
     seed: state.drills.shuffleSeed || 0,
-  });
+  }).suggested;
+}
 
-  const focusLabel =
-    state.drills.focus && state.drills.focus.length
-      ? state.drills.focus.join(" + ")
-      : "your season";
+function renderSuggestions(state, sheet, matched) {
+  const suggested = picksFor(state, sheet, matched.length ? matched : DRILLS);
+
+  const focusLabel = sheet.skills.length ? sheet.skills.join(" + ") : "your season";
+  const noMatch = matched.length === 0;
 
   return `<section class="ai-suggestions">
     <div class="section-bar">
       <div>
         <span class="eyebrow">AI video coach</span>
-        <h2>${suggested.length} video${suggested.length === 1 ? "" : "s"} picked for ${esc(focusLabel)}</h2>
+        <h2>${noMatch ? "No pick yet" : `${suggested.length} video${suggested.length === 1 ? "" : "s"} picked for ${esc(focusLabel)}`}</h2>
       </div>
-      <button class="text-action" id="dev-shuffle" type="button">Suggest another pick &#8635;</button>
+      <button class="text-action" id="dev-shuffle" type="button" ${noMatch ? "disabled" : ""}>Suggest another pick &#8635;</button>
     </div>
-    <p class="ai-note">The coach scores every drill in the library against your focus areas and this week's training, then picks the videos most worth your time.</p>
+    <p class="ai-note">${noMatch
+      ? "Nothing matches those filters. Relax the filters and the coach will shortlist a couple of videos."
+      : "The coach scores the matching drills against your filters and this week's training, then picks the videos most worth your time."}</p>
     <div class="drill-grid drill-grid--suggested">
       ${suggested
         .map(({ drill, reason }) =>
@@ -62,77 +107,63 @@ function renderSuggestions(state) {
   </section>`;
 }
 
-function renderLibrary(state) {
-  const { suggested } = suggestDrillsSync({
-    drills: DRILLS,
-    selectedAreas: state.drills.focus || [],
-    sport: state.selectedSport,
-    sessions: state.sessions,
-    completed: state.drills.completed || [],
-    goalCount: 3,
-    seed: state.drills.shuffleSeed || 0,
-  });
-  const suggestedIds = new Set(suggested.map((s) => s.drill.id));
-  const rest = DRILLS.filter((d) => !suggestedIds.has(d.id));
+function renderLibrary(state, sheet, matched) {
+  if (!matched.length) {
+    return `<section class="drill-library">
+      <div class="section-bar">
+        <div>
+          <span class="eyebrow">Full drill library</span>
+          <h2>No drills match</h2>
+        </div>
+      </div>
+      <p class="ai-note">Nothing in the library fits that filter yet — try fewer filters, or clear them all.</p>
+    </section>`;
+  }
 
-  if (!rest.length) return "";
+  const suggestedIds = new Set(
+    picksFor(state, sheet, matched).map((s) => s.drill.id)
+  );
+  const rest = matched.filter((d) => !suggestedIds.has(d.id));
 
   return `<section class="drill-library">
     <div class="section-bar">
       <div>
         <span class="eyebrow">Full drill library</span>
-        <h2>${rest.length} more video${rest.length === 1 ? "" : "s"}</h2>
+        <h2>${matched.length} drill${matched.length === 1 ? "" : "s"}</h2>
       </div>
       <span class="badge">${(state.drills.completed || []).length} / ${DRILLS.length} complete</span>
     </div>
-    <div class="drill-grid">
+    ${rest.length ? `<div class="drill-grid">
       ${rest
         .map((drill) => drillCard(drill, state.drills.completed || [], "", false))
         .join("")}
-    </div>
+    </div>` : ""}
   </section>`;
 }
 
 export function renderDevelopment() {
   const state = getState();
-  const focus = state.drills.focus || [];
+  const sheet = selectedSheet(state);
+  const matched = DRILLS.filter((d) => matchesFilter(d, sheet));
 
   return layout(
     "Development lab",
     "02 / Player workspace",
-    `<section class="development-intro panel">
+    `<section class="development-hero">
       <div>
-        <span class="eyebrow">Find your focus</span>
-        <h2>Choose the areas<br>you want to <em>grow.</em></h2>
+        <span class="eyebrow">Soccer skill lab</span>
+        <h2>The session plan<br>starts with the <em>right drill.</em></h2>
       </div>
       <div>
-        <p>Pick your focus areas and the AI coach will suggest a couple of videos tailored to you.</p>
-        <form id="area-form" novalidate>
-          <div class="area-groups">
-            ${Object.entries(AREA_GROUPS)
-              .map(
-                ([group, areas]) => `
-              <fieldset>
-                <legend>${esc(group)}</legend>
-                ${areas
-                  .map(
-                    (area) => `
-                  <label class="tag-choice">
-                    <input type="checkbox" name="area" value="${esc(area)}" ${focus.includes(area) ? "checked" : ""}>
-                    <span>${esc(area)}</span>
-                  </label>`
-                  )
-                  .join("")}
-              </fieldset>`
-              )
-              .join("")}
-          </div>
-          <button class="button button--primary" type="submit">Pick my videos <span>&rarr;</span></button>
-          <div class="form-message" id="area-message" role="status"></div>
-        </form>
+        <p>Every video in this lab is a soccer drill. Pick a few filters and the AI coach shortlists the two or three most worth your next session.</p>
+        <div class="hero-meta">
+          <span class="badge">Soccer only</span>
+          <span class="badge">${DRILLS.length} drills</span>
+        </div>
       </div>
     </section>
-    ${renderSuggestions(state)}
-    ${renderLibrary(state)}`
+    ${renderFilterBar(sheet, matched.length)}
+    ${renderSuggestions(state, sheet, matched)}
+    ${renderLibrary(state, sheet, matched)}`
   );
 }

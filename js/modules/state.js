@@ -7,11 +7,32 @@ const SPORTS = [
   "Tennis",
 ];
 
+// Premade filter taxonomy for the soccer drill library.
+// Edit these categories freely — the Development tab builds its filter
+// chips straight from this object.
+const SOCCER_FILTERS = {
+  "Core technique": [
+    "First touch",
+    "Dribbling",
+    "Passing",
+    "Receiving",
+    "Shooting",
+    "Crossing",
+  ],
+  "Position craft": ["Combination play", "Pressing", "1v1 duels", "Goalkeeping"],
+  Fitness: ["Speed & agility", "Strength & power", "Endurance"],
+  Recovery: ["Recovery", "Mobility"],
+};
+
+const DRILL_LEVELS = ["Foundation", "Intermediate", "Advanced", "Recovery"];
+
+// Soccer drill library — every entry is a drill the coach records on
+// video. `video` URLs are placeholders until the recorded drills land.
 const DRILLS = [
   {
     id: "acceleration",
     title: "First-step acceleration",
-    areas: ["Acceleration", "Top-end speed"],
+    areas: ["Speed & agility"],
     level: "Foundation",
     description:
       "Build a sharper first three steps with controlled sprint mechanics.",
@@ -20,17 +41,19 @@ const DRILLS = [
   {
     id: "cod",
     title: "Change of direction",
-    areas: ["Change of direction", "Single-leg stability"],
+    areas: ["Speed & agility"],
     level: "Intermediate",
-    description: "Own the plant, lower your center, and redirect with intent.",
+    description:
+      "Own the plant, lower your center, and redirect with intent.",
     video: "https://www.youtube.com/embed/ocJq7WvYp3M",
   },
   {
     id: "power",
     title: "Explosive power series",
-    areas: ["Explosiveness", "Strength"],
+    areas: ["Strength & power"],
     level: "Intermediate",
-    description: "A short power block for stronger, more confident take-offs.",
+    description:
+      "A short power block for stronger, more confident take-offs.",
     video: "https://www.youtube.com/embed/2e6X4iJbYqY",
   },
   {
@@ -38,14 +61,15 @@ const DRILLS = [
     title: "Reset mobility flow",
     areas: ["Recovery", "Mobility"],
     level: "Recovery",
-    description: "Downshift after a hard session and keep useful range of motion.",
+    description:
+      "Downshift after a hard session and keep useful range of motion.",
     video: "https://www.youtube.com/embed/4BOTvaRaDjI",
   },
   {
     id: "endurance",
     title: "Repeat-effort engine",
     areas: ["Endurance"],
-    level: "Progressive",
+    level: "Intermediate",
     description:
       "Train the ability to repeat quality efforts without losing form.",
     video: "https://www.youtube.com/embed/2L2lnxIcNmo",
@@ -53,25 +77,49 @@ const DRILLS = [
   {
     id: "shooting",
     title: "Technical repetition set",
-    areas: ["Technical", "Shooting"],
-    level: "Skill",
+    areas: ["Shooting"],
+    level: "Foundation",
     description:
       "Turn a technical weakness into a reliable action under pressure.",
     video: "https://www.youtube.com/embed/7Zg1F0v0u0M",
   },
+  {
+    id: "wall-pass",
+    title: "Wall pass 1-2s",
+    areas: ["Passing", "Combination play"],
+    level: "Foundation",
+    description:
+      "Give-and-go rhythm: play the ball, move off, receive in space.",
+    video: "https://www.youtube.com/embed/7Zg1F0v0u0M",
+  },
+  {
+    id: "rondo",
+    title: "Keep-ball rondo",
+    areas: ["Receiving", "Combination play", "First touch"],
+    level: "Intermediate",
+    description:
+      "Numbers-up possession that sharpens scanning and first touch.",
+    video: "https://www.youtube.com/embed/2L2lnxIcNmo",
+  },
+  {
+    id: "pressing",
+    title: "Pressing trigger",
+    areas: ["Pressing", "1v1 duels"],
+    level: "Advanced",
+    description:
+      "Shift, squeeze, and win it back in the first three seconds.",
+    video: "https://www.youtube.com/embed/ocJq7WvYp3M",
+  },
+  {
+    id: "gk-hands",
+    title: "Keeper handling base",
+    areas: ["Goalkeeping"],
+    level: "Foundation",
+    description:
+      "Reliable catching shape and quick redistribution off the deck.",
+    video: "https://www.youtube.com/embed/4BOTvaRaDjI",
+  },
 ];
-
-const AREA_GROUPS = {
-  "Speed & agility": [
-    "Acceleration",
-    "Top-end speed",
-    "Change of direction",
-  ],
-  "Strength & power": ["Explosiveness", "Strength", "Single-leg stability"],
-  Technical: ["Technical", "Shooting", "Passing", "Ball handling"],
-  Conditioning: ["Endurance"],
-  Recovery: ["Recovery", "Mobility"],
-};
 
 const defaultState = {
   user: null,
@@ -214,7 +262,8 @@ function switchUser(newUser) {
 export {
   SPORTS,
   DRILLS,
-  AREA_GROUPS,
+  DRILL_LEVELS,
+  SOCCER_FILTERS,
   defaultState,
   loadState,
   loadUserData,

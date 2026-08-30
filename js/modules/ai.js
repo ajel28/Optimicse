@@ -13,12 +13,13 @@
  */
 
 import { computeLoad, loadTier } from "./load.js";
-import { AREA_GROUPS } from "./state.js";
+import { SOCCER_FILTERS } from "./state.js";
 
 const USE_LIVE_MODEL = false;
 
-const SPRINT_AREAS = ["Acceleration", "Top-end speed", "Change of direction"];
+const SPRINT_AREAS = ["Speed & agility"];
 const RECOVERY_AREAS = ["Recovery", "Mobility"];
+const SKILL_BOOST = ["Shooting", "Passing", "Dribbling", "First touch"];
 
 // ── Swap point ───────────────────────────────────────────────────
 async function callLiveModel({ sessions, sport, now }) {
@@ -260,7 +261,7 @@ function scoreDrill(drill, selectedAreas, areaToGroup, groupAreas, signals) {
     }
   } else if (signals && signals.avgLoad !== undefined && signals.avgLoad > 0 && signals.avgLoad < 2000) {
     const touchesSkill = drill.areas.some((a) =>
-      ["Technical", "Shooting"].includes(a)
+      SKILL_BOOST.includes(a)
     );
     if (touchesSkill) {
       score += 1;
@@ -281,7 +282,7 @@ function drillReason({ exact, siblings, contextReason, drill, sport }) {
 function pickDrills({ drills, selectedAreas, sport, sessions, completed, goalCount, seed }) {
   const areaToGroup = new Map();
   const groupAreas = new Map();
-  for (const [group, areas] of Object.entries(AREA_GROUPS)) {
+  for (const [group, areas] of Object.entries(SOCCER_FILTERS)) {
     const norm = areas.map(normalizeArea);
     groupAreas.set(normalizeArea(group), norm);
     for (const a of norm) areaToGroup.set(a, normalizeArea(group));

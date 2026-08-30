@@ -359,35 +359,54 @@ function bindTrackerEvents(cleanupFunctions) {
 }
 
 function bindDevelopmentEvents(cleanupFunctions) {
-  const areaForm = document.querySelector("#area-form");
+  const filterBar = document.querySelector("#filter-bar");
+  const clearButton = document.querySelector("#filter-clear");
   const drillActions = document.querySelectorAll("[data-drill-action]");
   const shuffleButton = document.querySelector("#dev-shuffle");
 
-  // Area selection form → AI picks a couple of videos
-  if (areaForm) {
-    const handleAreaSubmit = (e) => {
-      e.preventDefault();
-      const formData = new FormData(areaForm);
-      const selectedAreas = formData.getAll("area");
+  // Premade filter chips → toggle skill/level filters, then the coach re-picks
+  if (filterBar) {
+    const handleFilterClick = (e) => {
+      if (e.target.closest("#filter-clear")) return;
+      const chip = e.target.closest("[data-filter]");
+      if (!chip) return;
 
-      if (selectedAreas.length === 0) {
-        showToast("Select at least one focus area");
-        return;
-      }
+      const group = chip.dataset.filter; // "skill" | "level"
+      const value = chip.dataset.value;
+      const state = getState();
+      const key = group === "skill" ? "focus" : "levels";
+      const list = [...(state.drills[key] || [])];
+      const idx = list.indexOf(value);
+      if (idx >= 0) list.splice(idx, 1);
+      else list.push(value);
 
       setState({
-        ...getState(),
-        drills: { ...getState().drills, focus: selectedAreas },
+        ...state,
+        drills: { ...state.drills, [key]: list },
       });
-      showToast(`AI coach picked videos for: ${selectedAreas.join(", ")}`);
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     };
 
-    areaForm.addEventListener("submit", handleAreaSubmit);
-    cleanupFunctions.push(() => areaForm.removeEventListener("submit", handleAreaSubmit));
+    filterBar.addEventListener("click", handleFilterClick);
+    cleanupFunctions.push(() => filterBar.removeEventListener("click", handleFilterClick));
   }
 
-  // Shuffle the AI pick (same focus, different couple of videos)
+  // Clear filters → back to the whole library
+  if (clearButton) {
+    const handleClear = () => {
+      const state = getState();
+      setState({
+        ...state,
+        drills: { ...state.drills, focus: [], levels: [] },
+      });
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    };
+
+    clearButton.addEventListener("click", handleClear);
+    cleanupFunctions.push(() => clearButton.removeEventListener("click", handleClear));
+  }
+
+  // Shuffle the AI pick (same selection, different couple of videos)
   if (shuffleButton) {
     const handleShuffle = () => {
       const state = getState();

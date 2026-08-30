@@ -1,19 +1,95 @@
 @import "./variables.css";
 
-.development-intro {
+.development-hero {
   display: grid;
   gap: 7vw;
   grid-template-columns: 1fr 1fr;
   align-items: start;
 }
 
-.development-intro h2 {
+.development-hero h2 {
   margin: var(--space-6) 0 0;
 }
 
-.drill-section {
-  margin-top: var(--space-20);
+.hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
 }
+
+/* ── Premade filter bar ─────────────────────────────────────────── */
+
+.filter-bar {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-2xl);
+  margin-top: var(--space-20);
+  padding: var(--space-6);
+}
+
+.filter-bar-head {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: var(--space-5);
+}
+
+.filter-groups {
+  display: grid;
+  gap: var(--space-5);
+  margin-bottom: var(--space-5);
+}
+
+.filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.filter-label {
+  color: var(--muted-2);
+  font: 500 var(--text-xs) var(--font-mono);
+  letter-spacing: 0.08em;
+  margin-right: var(--space-2);
+  min-width: 84px;
+  text-transform: uppercase;
+}
+
+.filter-chip {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  cursor: pointer;
+  font: 500 var(--text-sm) var(--font-sans);
+  padding: var(--space-2) var(--space-4);
+  transition: background var(--transition-base), border-color var(--transition-base), color var(--transition-base);
+}
+
+.filter-chip:hover {
+  border-color: var(--purple-overlay-border);
+}
+
+.filter-chip.is-active {
+  background: var(--purple-2);
+  border-color: var(--purple-2);
+  color: #fff;
+}
+
+.filter-chip:focus-visible {
+  outline: 2px solid var(--purple-2);
+  outline-offset: 2px;
+}
+
+.filter-count {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  margin: var(--space-5) 0 0;
+}
+
+/* ── Sections ───────────────────────────────────────────────────── */
 
 .ai-suggestions {
   margin-top: var(--space-20);
@@ -94,6 +170,11 @@
   padding: var(--space-5);
 }
 
+.drill-tags {
+  display: flex;
+  gap: var(--space-2);
+}
+
 .drill-card h3 {
   font-size: var(--text-xl);
   margin: var(--space-5) 0 var(--space-3);
@@ -105,20 +186,24 @@
 }
 
 @media (max-width: 767px) {
-  .development-intro {
+  .development-hero {
     display: block;
   }
 
-  .development-intro > div:last-child {
+  .development-hero > div:last-child {
     margin-top: var(--space-7);
   }
 
-  .area-groups {
-    grid-template-columns: 1fr;
+  .ai-suggestions {
+    margin-top: var(--space-15);
   }
 
-  .drill-section {
+  .drill-library {
     margin-top: var(--space-15);
+  }
+
+  .filter-label {
+    min-width: 100%;
   }
 
   .drill-grid {
