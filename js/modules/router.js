@@ -6,6 +6,7 @@ import { renderDevelopment } from "./renderers/development.js";
 import { renderPlanner } from "./renderers/planner.js";
 import { renderInsights } from "./renderers/insights.js";
 import { renderProfile } from "./renderers/profile.js";
+import { renderTeam } from "./renderers/team.js";
 import { bindEvents } from "./events.js";
 import { button, esc } from "./utils.js";
 
@@ -21,6 +22,7 @@ const routes = {
   planner: renderPlanner,
   insights: renderInsights,
   profile: renderProfile,
+  team: renderTeam,
 };
 
 let currentRoute = null;
