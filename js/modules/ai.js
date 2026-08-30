@@ -13,8 +13,12 @@
  */
 
 import { computeLoad, loadTier } from "./load.js";
+import { AREA_GROUPS } from "./state.js";
 
 const USE_LIVE_MODEL = false;
+
+const SPRINT_AREAS = ["Acceleration", "Top-end speed", "Change of direction"];
+const RECOVERY_AREAS = ["Recovery", "Mobility"];
 
 // ── Swap point ───────────────────────────────────────────────────
 async function callLiveModel({ sessions, sport, now }) {
@@ -189,4 +193,162 @@ export async function getTrainingInsight({ sessions = [], sport = "", now }) {
     }
   }
   return analyze({ sessions, sport, now });
+}
+
+// ── Video coach ─────────────────────────────────────────────────
+// Suggests a couple of development videos from the drill library,
+// scored against the athlete's selected focus areas plus their own
+// training history (volume, sprint work, load). Deterministic local
+// engine with the same swap point as the training insight.
+
+function normalizeArea(a) {
+  return String(a).trim().toLowerCase();
+}
+
+function seededRandom(seed) {
+  let t = seed >>> 0;
+  return () => {
+    t += 0x6d2b79f5;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffleWith(rand, xs) {
+  for (let i = xs.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [xs[i], xs[j]] = [xs[j], xs[i]];
+  }
+  return xs;
+}
+
+function trainingSignals(sessions, now) {
+  const d7 = (s) => (daysSince(s.date, now) ?? Infinity) <= 7;
+  const last7 = (sessions || []).filter(d7);
+  if (!last7.length) return {};
+  const avgLoad = avg(last7.map(sessionLoad));
+  const totalSprints = last7.reduce((n, s) => n + (Number(s.sprints) || 0), 0);
+  return { totalSprints, avgLoad };
+}
+
+function scoreDrill(drill, selectedAreas, areaToGroup, groupAreas, signals) {
+  const drillAreas = new Set(drill.areas.map(normalizeArea));
+  const exact = selectedAreas.filter((sel) => drillAreas.has(normalizeArea(sel)));
+  const siblings = selectedAreas.filter((sel) => {
+    const norm = normalizeArea(sel);
+    return !drillAreas.has(norm) && [...groupAreas.get(areaToGroup.get(norm))].some((a) => drillAreas.has(a));
+  });
+
+  let score = 0;
+  let contextReason = "";
+  if (exact.length) score += 3 * exact.length;
+  if (siblings.length) score += 1 * siblings.length;
+
+  if (signals && signals.totalSprints !== undefined && signals.totalSprints < 15) {
+    const touchesSprint = drill.areas.some((a) => SPRINT_AREAS.includes(a));
+    if (touchesSprint) {
+      score += 2;
+      contextReason = `Only ${Math.round(signals.totalSprints)} sprints this week — low sprint volume, so this pays off fastest.`;
+    }
+  }
+  if (signals && signals.avgLoad !== undefined && signals.avgLoad > 5000) {
+    const touchesRecovery = drill.areas.some((a) => RECOVERY_AREAS.includes(a));
+    if (touchesRecovery) {
+      score += 2;
+      contextReason = "Heavy training week — pair it with useful recovery work.";
+    }
+  } else if (signals && signals.avgLoad !== undefined && signals.avgLoad > 0 && signals.avgLoad < 2000) {
+    const touchesSkill = drill.areas.some((a) =>
+      ["Technical", "Shooting"].includes(a)
+    );
+    if (touchesSkill) {
+      score += 1;
+      contextReason = "Light week — keep the technical reps sharp.";
+    }
+  }
+
+  return { score, exact, siblings, contextReason };
+}
+
+function drillReason({ exact, siblings, contextReason, drill, sport }) {
+  if (exact.length) return `Matched to your ${exact[0]} focus.`;
+  if (siblings.length) return `Works the ${siblings[0]} side of your focus.`;
+  if (contextReason) return contextReason;
+  return `A versatile base for ${sport || "your training"}.`;
+}
+
+function pickDrills({ drills, selectedAreas, sport, sessions, completed, goalCount, seed }) {
+  const areaToGroup = new Map();
+  const groupAreas = new Map();
+  for (const [group, areas] of Object.entries(AREA_GROUPS)) {
+    const norm = areas.map(normalizeArea);
+    groupAreas.set(normalizeArea(group), norm);
+    for (const a of norm) areaToGroup.set(a, normalizeArea(group));
+  }
+  const normSelected = Array.from(
+    new Set(selectedAreas.map(normalizeArea).filter(Boolean))
+  );
+  const signals = trainingSignals(sessions, new Date());
+  const done = new Set((completed || []).map(String));
+
+  const scored = drills.map((drill) => {
+    const { score, exact, siblings, contextReason } = scoreDrill(
+      drill,
+      normSelected,
+      areaToGroup,
+      groupAreas,
+      signals
+    );
+    return { drill, score, exact, siblings, contextReason };
+  });
+
+  const eligible = scored.filter((s) => !done.has(String(s.drill.id)));
+  const pool = eligible.length ? eligible : scored;
+
+  // Seeded shuffle breaks score ties deterministically (so "Suggest another
+  // pick" can cycle), then a stable score sort keeps quality dominant.
+  const rand = seededRandom(seed || 0);
+  const order = shuffleWith(rand, pool.map((_, i) => i));
+  const shuffled = order.map((i) => pool[i]);
+  shuffled.sort((a, b) => b.score - a.score);
+
+  return shuffled.slice(0, Math.max(1, goalCount)).map((s) => ({
+    drill: s.drill,
+    reason: drillReason({
+      exact: s.exact,
+      siblings: s.siblings,
+      contextReason: s.contextReason,
+      drill: s.drill,
+      sport,
+    }),
+  }));
+}
+
+/**
+ * Straight-line video coach (used by the Development tab renderer).
+ * @returns {{source:string, generatedAt:string, suggested:Array<{drill:object, reason:string}>}}
+ */
+export function suggestDrillsSync({ drills = [], selectedAreas = [], sport = "", sessions = [], completed = [], goalCount = 3, seed = 0 }) {
+  const now = new Date();
+  return {
+    source: "local",
+    generatedAt: now.toISOString(),
+    suggested: pickDrills({ drills, selectedAreas, sport, sessions, completed, goalCount, seed }),
+  };
+}
+
+/**
+ * Async proxy for the video coach with the same live-model swap point.
+ * @returns {Promise<{source:string, generatedAt:string, suggested:Array<{drill:object, reason:string}>}>}
+ */
+export async function suggestDrills(options) {
+  if (USE_LIVE_MODEL) {
+    try {
+      return await callLiveModel({ type: "suggestDrills", ...options });
+    } catch (err) {
+      console.warn("Live model failed, falling back to local engine", err);
+    }
+  }
+  return suggestDrillsSync(options);
 }

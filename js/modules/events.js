@@ -5,7 +5,7 @@
  */
 
 import { navigate, showToast } from "./router.js";
-import { getState, setState, switchUser, SPORTS } from "./state.js";
+import { getState, setState, switchUser, SPORTS, DRILLS } from "./state.js";
 import { debounce, esc } from "./utils.js";
 import { validateField, validateForm, clearFormErrors } from "./validation.js";
 import { changeMonth, refreshTrackerDay, refreshTrackerStats, prependHistoryItem, todayStr, setCalendarView } from "./renderers/tracker.js";
@@ -361,8 +361,9 @@ function bindTrackerEvents(cleanupFunctions) {
 function bindDevelopmentEvents(cleanupFunctions) {
   const areaForm = document.querySelector("#area-form");
   const drillActions = document.querySelectorAll("[data-drill-action]");
+  const shuffleButton = document.querySelector("#dev-shuffle");
 
-  // Area selection form
+  // Area selection form → AI picks a couple of videos
   if (areaForm) {
     const handleAreaSubmit = (e) => {
       e.preventDefault();
@@ -374,12 +375,33 @@ function bindDevelopmentEvents(cleanupFunctions) {
         return;
       }
 
-      // Store selected areas for filtering (future enhancement)
-      showToast(`Showing drills for: ${selectedAreas.join(", ")}`);
+      setState({
+        ...getState(),
+        drills: { ...getState().drills, focus: selectedAreas },
+      });
+      showToast(`AI coach picked videos for: ${selectedAreas.join(", ")}`);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
     };
 
     areaForm.addEventListener("submit", handleAreaSubmit);
     cleanupFunctions.push(() => areaForm.removeEventListener("submit", handleAreaSubmit));
+  }
+
+  // Shuffle the AI pick (same focus, different couple of videos)
+  if (shuffleButton) {
+    const handleShuffle = () => {
+      const state = getState();
+      const seed = Number(state.drills.shuffleSeed || 0);
+      setState({
+        ...getState(),
+        drills: { ...state.drills, shuffleSeed: (seed + 1) % 100000 },
+      });
+      showToast("Re-scored the video coach with a fresh pick");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    };
+
+    shuffleButton.addEventListener("click", handleShuffle);
+    cleanupFunctions.push(() => shuffleButton.removeEventListener("click", handleShuffle));
   }
 
   // Drill completion tracking
@@ -393,24 +415,31 @@ function bindDevelopmentEvents(cleanupFunctions) {
         return; // Already marked complete
       }
 
+      const isSuggested = button.closest("[data-suggested]") !== null;
       const newCompleted = [...completed, drillId];
       setState({
         ...state,
         drills: { ...state.drills, completed: newCompleted },
       });
 
+      showToast("Drill marked as completed!");
+
+      // Completing an AI pick frees the coach to surface a fresh video
+      if (isSuggested) {
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+        return;
+      }
+
       button.classList.add("is-complete");
       button.setAttribute("aria-pressed", "true");
       button.textContent = "Completed ✓";
       button.disabled = true;
 
-      showToast("Drill marked as completed!");
-
       // Live-update the completion counters in the section bar
       const countHeading = document.querySelector(".section-bar h2");
-      const countBadge = document.querySelector(".drill-section .badge");
+      const countBadge = document.querySelector(".drill-library .badge");
       if (countHeading) countHeading.textContent = `${newCompleted.length} completed`;
-      if (countBadge) countBadge.textContent = `${newCompleted.length} / ${document.querySelectorAll(".drill-card").length} complete`;
+      if (countBadge) countBadge.textContent = `${newCompleted.length} / ${DRILLS.length} complete`;
     };
 
     button.addEventListener("click", handleDrillAction);

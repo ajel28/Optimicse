@@ -15,6 +15,44 @@
   margin-top: var(--space-20);
 }
 
+.ai-suggestions {
+  margin-top: var(--space-20);
+}
+
+.ai-note {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  margin: 0 0 var(--space-10);
+}
+
+.drill-grid--suggested .drill-card {
+  border-color: var(--purple-overlay-border);
+}
+
+.drill-card--suggested:hover {
+  border-color: var(--purple-2);
+}
+
+.badge--ai {
+  background: var(--purple-overlay-medium);
+  color: var(--purple-2);
+}
+
+.drill-why {
+  color: var(--purple-2) !important;
+  font: 500 var(--text-xs) var(--font-mono);
+  letter-spacing: 0.02em;
+  margin: var(--space-2) 0 !important;
+}
+
+.drill-desc {
+  color: var(--muted);
+}
+
+.drill-library {
+  margin-top: var(--space-20);
+}
+
 .section-bar {
   margin-bottom: var(--space-7);
 }
