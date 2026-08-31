@@ -36,7 +36,7 @@
  * two users can never read each other's keys (see userKey()).
  *
  * Remote mirror: same shape is pushed to /api/state (see sync.js).
- * Sample data seeds new users via js/modules/sampleData.js.
+ * New users start empty — no sample/demo sessions are ever created.
  */
 
 const SPORTS = [
@@ -235,15 +235,12 @@ function loadUserData() {
   state.calendarMonth = safeGet(userKey("calMonth"), null);
   state.calendarYear = safeGet(userKey("calYear"), null);
 
-  // Seed sample data for new users (only if still empty when it
-  // resolves — a remote sync may have loaded real data in the meantime)
-  if (state.sessions.length === 0) {
-    import("./sampleData.js").then(({ SAMPLE_SESSIONS }) => {
-      if (state.sessions.length === 0) {
-        state.sessions = [...SAMPLE_SESSIONS];
-        saveUserData();
-      }
-    });
+  // One-time migration: the old sampleData module seeded demo sessions
+  // (ids s1..s15) for new users. Purge them so every user only keeps
+  // sessions they actually recorded.
+  if (state.sessions.some((s) => /^s\d+$/.test(s.id))) {
+    state.sessions = state.sessions.filter((s) => !/^s\d+$/.test(s.id));
+    saveUserData();
   }
 }
 
