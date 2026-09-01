@@ -10,7 +10,6 @@
   border-bottom: 1px solid var(--line);
   display: flex;
   height: var(--topbar-height);
-  justify-content: space-between;
   padding: 0 var(--container-padding);
   position: sticky;
   top: 0;
@@ -206,8 +205,8 @@ em {
   display: grid;
   gap: 1px;
   grid-template-columns: repeat(3, 1fr);
+  padding: 0 var(--container-padding);
   padding-bottom: var(--space-24);
-  padding-top: 0;
 }
 
 .feature {
@@ -351,6 +350,18 @@ em {
   .feature:nth-child(3) {
     grid-column: 1 / -1;
     border-top: 1px solid var(--line);
+  }
+
+  /* Compress the inline nav so it fits alongside the brand + toggle
+     without overflowing the topbar at tablet widths. */
+  .main-nav {
+    gap: clamp(8px, 1vw, 16px);
+  }
+
+  .main-nav a {
+    font-size: var(--text-xs);
+    letter-spacing: 0.04em;
+    padding: var(--space-2) var(--space-1);
   }
 }
 /* ── Home motion ───────────────────────────────────── */

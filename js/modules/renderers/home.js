@@ -4,7 +4,6 @@ import { SPORTS } from "../state.js";
 
 export function renderHome() {
   const state = getState();
-  console.log("Rendering home, state:", state);
   return `<section class="home-hero">
     <div class="hero-photo"></div>
     <div class="hero-shade"></div>
