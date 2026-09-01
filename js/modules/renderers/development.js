@@ -1,7 +1,27 @@
-import { getState, DRILLS, SOCCER_FILTERS, DRILL_LEVELS } from "../state.js";
+import {
+  getState,
+  DRILLS,
+  BASKETBALL_DRILLS,
+  STRENGTH_DRILLS,
+  DRILL_LEVELS,
+  SOCCER_FILTERS,
+  BASKETBALL_FILTERS,
+  STRENGTH_FILTERS,
+  DEVMODES,
+} from "../state.js";
 import { esc } from "../utils.js";
 import { suggestDrillsSync } from "../ai.js";
 import { layout } from "../router.js";
+
+// Per-mode library + filter taxonomy. The Development tab switches
+// between soccer, basketball and strength & conditioning with a single
+// selector; each mode renders its own filters, recommendations and
+// drill library.
+const KITS = {
+  Soccer: { filters: SOCCER_FILTERS, pool: DRILLS, label: "soccer drill" },
+  Basketball: { filters: BASKETBALL_FILTERS, pool: BASKETBALL_DRILLS, label: "basketball drill" },
+  "Strength & Conditioning": { filters: STRENGTH_FILTERS, pool: STRENGTH_DRILLS, label: "movement" },
+};
 
 function drillCard(drill, completed, reason, suggested) {
   return `
@@ -40,11 +60,11 @@ function matchesFilter(drill, sheet) {
   return okSkill && okLevel;
 }
 
-function renderFilterBar(sheet, matchedCount) {
+function renderFilterBar(sheet, matchedCount, kit) {
   const chip = (group, value, active) => `
     <button class="filter-chip${active ? " is-active" : ""}" data-filter="${esc(group)}" data-value="${esc(value)}" type="button" aria-pressed="${active ? "true" : "false"}">${esc(value)}</button>`;
 
-  const skillGroups = Object.entries(SOCCER_FILTERS)
+  const skillGroups = Object.entries(kit.filters)
     .map(
       ([group, skills]) => `
       <div class="filter-group">
@@ -64,7 +84,7 @@ function renderFilterBar(sheet, matchedCount) {
       <span class="filter-label">Level</span>
       ${DRILL_LEVELS.map((l) => chip("level", l, sheet.levels.includes(l))).join("")}
     </div>
-    <p class="filter-count" role="status">${matchedCount} drill${matchedCount === 1 ? "" : "s"} in the library${sheet.skills.length || sheet.levels.length ? " for your filters" : ""}.</p>
+    <p class="filter-count" role="status">${matchedCount} ${kit.label}${matchedCount === 1 ? "" : "s"} in the library${sheet.skills.length || sheet.levels.length ? " for your filters" : ""}.</p>
   </div>`;
 }
 
@@ -80,8 +100,8 @@ function picksFor(state, sheet, pool) {
   }).suggested;
 }
 
-function renderSuggestions(state, sheet, matched) {
-  const suggested = picksFor(state, sheet, matched.length ? matched : DRILLS);
+function renderSuggestions(state, sheet, matched, pool) {
+  const suggested = picksFor(state, sheet, matched.length ? matched : pool);
 
   const focusLabel = sheet.skills.length ? sheet.skills.join(" + ") : "your season";
   const noMatch = matched.length === 0;
@@ -107,12 +127,12 @@ function renderSuggestions(state, sheet, matched) {
   </section>`;
 }
 
-function renderLibrary(state, sheet, matched) {
+function renderLibrary(state, sheet, matched, pool) {
   if (!matched.length) {
     return `<section class="drill-library">
       <div class="section-bar">
         <div>
-          <span class="eyebrow">Full drill library</span>
+          <span class="eyebrow">Full library</span>
           <h2>No drills match</h2>
         </div>
       </div>
@@ -128,10 +148,10 @@ function renderLibrary(state, sheet, matched) {
   return `<section class="drill-library">
     <div class="section-bar">
       <div>
-        <span class="eyebrow">Full drill library</span>
+        <span class="eyebrow">Full library</span>
         <h2>${matched.length} drill${matched.length === 1 ? "" : "s"}</h2>
       </div>
-      <span class="badge">${(state.drills.completed || []).length} / ${DRILLS.length} complete</span>
+      <span class="badge">${(state.drills.completed || []).length} / ${pool.length} complete</span>
     </div>
     ${rest.length ? `<div class="drill-grid">
       ${rest
@@ -141,34 +161,51 @@ function renderLibrary(state, sheet, matched) {
   </section>`;
 }
 
+function renderModeSelector(activeMode) {
+  const tab = (mode) => `
+    <button class="dev-mode-tab${mode === activeMode ? " is-active" : ""}" data-dev-mode="${esc(mode)}" type="button" aria-pressed="${mode === activeMode ? "true" : "false"}">${esc(mode)}</button>`;
+  return `
+    <nav class="dev-mode-tabs" role="tablist" aria-label="Activity">
+      ${DEVMODES.map(tab).join("")}
+    </nav>`;
+}
+
+function renderHero(kit) {
+  const first = kit.pool[0];
+  return `<section class="development-hero">
+    <div>
+      <span class="eyebrow">Skill lab</span>
+      <h2>Pick an activity.<br>Start with the <em>right drill.</em></h2>
+    </div>
+    <div>
+      <p>Select your activity above, then choose a few filters to get a couple of picks for your next session.</p>
+      <div class="hero-meta">
+        <span class="badge">${kit.pool.length} ${kit.label}s</span>
+        <span class="badge">${first ? esc(first.level) : ""} &ndash; ${DEVMODES.length} activities</span>
+      </div>
+    </div>
+  </section>`;
+}
+
 export function renderDevelopment() {
   const state = getState();
+  const mode = DEVMODES.includes(state.devMode) ? state.devMode : DEVMODES[0];
+  const kit = KITS[mode];
   const sheet = selectedSheet(state);
-  const matched = DRILLS.filter((d) => matchesFilter(d, sheet));
+  const matched = kit.pool.filter((d) => matchesFilter(d, sheet));
 
   return layout(
     "Development lab",
     "02 / Player workspace",
-    `<section class="development-hero">
-      <div>
-        <span class="eyebrow">Soccer skill lab</span>
-        <h2>The session plan<br>starts with the <em>right drill.</em></h2>
-      </div>
-      <div>
-        <p>Every video in this lab is a soccer drill. Pick a few filters and get a couple of picks worth your next session.</p>
-        <div class="hero-meta">
-          <span class="badge">Soccer only</span>
-          <span class="badge">${DRILLS.length} drills</span>
-        </div>
-      </div>
-    </section>
+    `${renderHero(kit)}
+    ${renderModeSelector(mode)}
     <div class="dev-layout">
       <aside class="dev-sidebar">
-        ${renderFilterBar(sheet, matched.length)}
+        ${renderFilterBar(sheet, matched.length, kit)}
       </aside>
       <div class="dev-main">
-        ${renderSuggestions(state, sheet, matched)}
-        ${renderLibrary(state, sheet, matched)}
+        ${renderSuggestions(state, sheet, matched, kit.pool)}
+        ${renderLibrary(state, sheet, matched, kit.pool)}
       </div>
     </div>`
   );

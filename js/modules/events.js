@@ -72,6 +72,19 @@ function bindUsernameAvailability(input, statusEl, exclude = "") {
   };
 }
 
+/**
+ * Require a signed-in user before allowing data to be saved.
+ * Returns true when the user may proceed, otherwise navigates to
+ * the auth page, shows a toast, and returns false.
+ */
+function requireAuth() {
+  const state = getState();
+  if (state.user) return true;
+  navigate("auth");
+  showToast("Sign in to save your data");
+  return false;
+}
+
 function setFieldInputError(input, message) {
   if (!input) return;
   input.setAttribute("aria-invalid", "true");
@@ -267,6 +280,7 @@ function bindTrackerEvents(cleanupFunctions) {
 
     const handleWellnessSubmit = (e) => {
       e.preventDefault();
+      if (!requireAuth()) return;
       const sleepBtn = wellnessForm.querySelector(".sleep-btn[aria-pressed='true']");
       if (!sleepBtn) {
         if (msg) { msg.textContent = "Pick your sleep rating to continue"; msg.className = "form-message error"; }
@@ -315,6 +329,10 @@ function bindTrackerEvents(cleanupFunctions) {
   // Sport selector
   if (sportSelect) {
     const handleSportChange = () => {
+      if (!requireAuth()) {
+        sportSelect.value = getState().selectedSport || SPORTS[0];
+        return;
+      }
       const state = getState();
       setState({ ...state, selectedSport: sportSelect.value });
       window.dispatchEvent(new Event("sport-changed"));
@@ -342,6 +360,11 @@ function bindTrackerEvents(cleanupFunctions) {
       e.preventDefault();
       if (saving) return;
       saving = true;
+
+      if (!requireAuth()) {
+        saving = false;
+        return;
+      }
 
       // Clear previous errors
       clearFormErrors(sessionForm);
@@ -482,13 +505,31 @@ function bindDevelopmentEvents(cleanupFunctions) {
   const drillActions = document.querySelectorAll("[data-drill-action]");
   const shuffleButton = document.querySelector("#dev-shuffle");
 
+  // Activity selector → switch the Development lab between modes
+  const modeTabs = document.querySelectorAll("[data-dev-mode]");
+  modeTabs.forEach((tab) => {
+    const handleModeClick = () => {
+      const state = getState();
+      if (tab.dataset.devMode === state.devMode) return;
+      if (!requireAuth()) return;
+      setState({
+        ...state,
+        devMode: tab.dataset.devMode,
+        drills: { ...state.drills, focus: [], levels: [] },
+      });
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    };
+    tab.addEventListener("click", handleModeClick);
+    cleanupFunctions.push(() => tab.removeEventListener("click", handleModeClick));
+  });
+
   // Premade filter chips → toggle skill/level filters, then the coach re-picks
   if (filterBar) {
     const handleFilterClick = (e) => {
       if (e.target.closest("#filter-clear")) return;
       const chip = e.target.closest("[data-filter]");
       if (!chip) return;
-
+      if (!requireAuth()) return;
       const group = chip.dataset.filter; // "skill" | "level"
       const value = chip.dataset.value;
       const state = getState();
@@ -512,6 +553,7 @@ function bindDevelopmentEvents(cleanupFunctions) {
   // Clear filters → back to the whole library
   if (clearButton) {
     const handleClear = () => {
+      if (!requireAuth()) return;
       const state = getState();
       setState({
         ...state,
@@ -527,6 +569,7 @@ function bindDevelopmentEvents(cleanupFunctions) {
   // Shuffle the AI pick (same selection, different couple of videos)
   if (shuffleButton) {
     const handleShuffle = () => {
+      if (!requireAuth()) return;
       const state = getState();
       const seed = Number(state.drills.shuffleSeed || 0);
       setState({
@@ -544,6 +587,7 @@ function bindDevelopmentEvents(cleanupFunctions) {
   // Drill completion tracking
   drillActions.forEach((button) => {
     const handleDrillAction = () => {
+      if (!requireAuth()) return;
       const drillId = button.dataset.drillId;
       const state = getState();
       const completed = state.drills.completed || [];
@@ -592,6 +636,7 @@ function bindPlannerEvents(cleanupFunctions) {
   // Week tab switching → persist active week, re-render that week
   weekTabs.forEach((tab) => {
     const handleTabClick = () => {
+      if (!requireAuth()) return;
       const plan = planForWeek(Number(tab.dataset.plannerWeek));
       plan.activeWeek = Number(tab.dataset.plannerWeek);
       setState({ ...getState(), plans: upsertPlan(plan) });
@@ -605,6 +650,7 @@ function bindPlannerEvents(cleanupFunctions) {
   // Day cell toggling → cycle intensity, persist to the active week's plan
   dayCells.forEach((cell) => {
     const handleDayClick = () => {
+      if (!requireAuth()) return;
       const plan = planForWeek(activeWeek());
       const week = plan.activeWeek;
       const items = (plan.sessions[week] || []).map((item) =>
@@ -651,6 +697,7 @@ function bindPlannerEvents(cleanupFunctions) {
   // Save program → commits / confirms the persisted block
   if (savePlanButton) {
     const handleSavePlan = () => {
+      if (!requireAuth()) return;
       const state = getState();
       const plan = planForWeek(activeWeek());
       plan.updatedAt = new Date().toISOString();
@@ -887,6 +934,11 @@ function bindProfileEvents(cleanupFunctions) {
   // Photo upload
   const applyPhotoDataUrl = (dataUrl) => {
     const state = getState();
+    if (!state.user) {
+      navigate("auth");
+      showToast("Sign in to save your profile");
+      return;
+    }
     const profile = { ...(state.profile || {}), photo: dataUrl };
     setState({ ...state, profile });
 
@@ -978,6 +1030,7 @@ function bindProfileEvents(cleanupFunctions) {
 
   // Photo remove
   function handleRemovePhoto() {
+    if (!requireAuth()) return;
     const state = getState();
     const profile = { ...(state.profile || {}), photo: "" };
     setState({ ...state, profile });
@@ -1036,6 +1089,10 @@ function bindProfileEvents(cleanupFunctions) {
 
       const prevHeightUnit = getState().profile?.heightUnit || "cm";
       if (prevHeightUnit !== targetUnit) {
+        if (!requireAuth()) {
+          container.innerHTML = renderHeightInputs();
+          return;
+        }
         setState({ ...getState(), profile });
       }
 
@@ -1075,6 +1132,7 @@ function bindProfileEvents(cleanupFunctions) {
   if (profileForm) {
     const handleSave = (e) => {
       e.preventDefault();
+      if (!requireAuth()) return;
       clearFormErrors(profileForm);
 
       const inputs = profileForm.querySelectorAll("[data-validate]");

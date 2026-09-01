@@ -67,6 +67,25 @@ const SOCCER_FILTERS = {
 
 const DRILL_LEVELS = ["Foundation", "Intermediate", "Advanced", "Recovery"];
 
+// Activity selector on the Development tab. Each mode renders its own
+// filter taxonomy + library (soccer, basketball, strength & conditioning).
+const DEVMODES = ["Soccer", "Basketball", "Strength & Conditioning"];
+
+// Basketball drill taxonomy — the Development tab builds filter chips
+// straight from this object (same shape as SOCCER_FILTERS).
+const BASKETBALL_FILTERS = {
+  "Ball handling": ["Dribbling", "Crossover", "Handles"],
+  Shooting: ["Catch & shoot", "Off the dribble", "Free throws"],
+  Playmaking: ["Passing", "Court vision", "Pick & roll"],
+  Defense: ["On-ball", "Closeouts", "Rebounding"],
+  "Athleticism": ["Speed & agility", "Vertical", "Conditioning"],
+};
+
+// Strength & conditioning taxonomy (sport-agnostic).
+const STRENGTH_FILTERS = {
+  Focus: ["Strength", "Power", "Endurance", "Speed & agility", "Mobility", "Recovery", "Core"],
+};
+
 // Soccer drill library — every entry is a drill the coach records on
 // video. `video` URLs are placeholders until the recorded drills land.
 const DRILLS = [
@@ -162,6 +181,178 @@ const DRILLS = [
   },
 ];
 
+// Basketball drill library — template placed until the coach records
+// their own sessions. `video` URLs are placeholders.
+const BASKETBALL_DRILLS = [
+  {
+    id: "bb-ballhandling",
+    title: "Two-ball stationary dribble",
+    areas: ["Dribbling", "Handles"],
+    level: "Foundation",
+    description:
+      "Build ambidextrous feel with two balls moving at the same rhythm.",
+    video: "https://www.youtube.com/embed/2tM1LFFxeKg",
+  },
+  {
+    id: "bb-crossover",
+    title: "Crossover & retreat series",
+    areas: ["Crossover", "Handles", "Speed & agility"],
+    level: "Intermediate",
+    description:
+      "Snap the crossover then retreat to create space against pressure.",
+    video: "https://www.youtube.com/embed/ocJq7WvYp3M",
+  },
+  {
+    id: "bb-catchshoot",
+    title: "Catch & shoot game-speed reps",
+    areas: ["Catch & shoot"],
+    level: "Foundation",
+    description:
+      "Tight footwork into a quick, repeatable release off the catch.",
+    video: "https://www.youtube.com/embed/2e6X4iJbYqY",
+  },
+  {
+    id: "bb-offdribble",
+    title: "Pull-up off the dribble",
+    areas: ["Off the dribble"],
+    level: "Intermediate",
+    description:
+      "Stop on a dime and rise into a balanced pull-up jumper.",
+    video: "https://www.youtube.com/embed/4BOTvaRaDjI",
+  },
+  {
+    id: "bb-pickroll",
+    title: "Pick & roll reads",
+    areas: ["Pick & roll", "Court vision", "Passing"],
+    level: "Advanced",
+    description:
+      "Read the defense off the screen and punish every drop coverage.",
+    video: "https://www.youtube.com/embed/2L2lnxIcNmo",
+  },
+  {
+    id: "bb-onball",
+    title: "On-ball stance & slides",
+    areas: ["On-ball", "Closeouts", "Speed & agility"],
+    level: "Foundation",
+    description:
+      "Stay low, stay connected, and take away the first dribble.",
+    video: "https://www.youtube.com/embed/7Zg1F0v0u0M",
+  },
+  {
+    id: "bb-vertical",
+    title: "Vertical approach block",
+    areas: ["Vertical", "Conditioning"],
+    level: "Intermediate",
+    description:
+      "A short vertical-leap block for better at-the-rim explosion.",
+    video: "https://www.youtube.com/embed/2L2lnxIcNmo",
+  },
+  {
+    id: "bb-free-throw",
+    title: "Free-throw rhythm circuit",
+    areas: ["Free throws"],
+    level: "Foundation",
+    description:
+      "Build a repeatable pre-shot routine under fatigue.",
+    video: "https://www.youtube.com/embed/4BOTvaRaDjI",
+  },
+  {
+    id: "bb-rebound",
+    title: "Box-out & rebound coverage",
+    areas: ["Rebounding"],
+    level: "Intermediate",
+    description:
+      "Find contact early, seal the box-out, and finish the possession.",
+    video: "https://www.youtube.com/embed/ocJq7WvYp3M",
+  },
+  {
+    id: "bb-closeout",
+    title: "Closeout & contest series",
+    areas: ["Closeouts", "On-ball"],
+    level: "Advanced",
+    description:
+      "Attack the ball in the air, sink the hips on arrival, and contest.",
+    video: "https://www.youtube.com/embed/2tM1LFFxeKg",
+  },
+];
+
+// Strength & conditioning library — sport-agnostic movement session
+// template. `video` URLs are placeholders.
+const STRENGTH_DRILLS = [
+  {
+    id: "sc-athletic",
+    title: "Athletic stance & hip hinge",
+    areas: ["Strength", "Power"],
+    level: "Foundation",
+    description:
+      "Own the hinge — the base of every clean, powerful movement.",
+    video: "https://www.youtube.com/embed/2tM1LFFxeKg",
+  },
+  {
+    id: "sc-core",
+    title: "Anti-rotation core block",
+    areas: ["Core"],
+    level: "Intermediate",
+    description:
+      "Brace and resist rotation to keep the trunk stable under load.",
+    video: "https://www.youtube.com/embed/2e6X4iJbYqY",
+  },
+  {
+    id: "sc-sprint",
+    title: "Sprint mechanics clinic",
+    areas: ["Speed & agility", "Endurance"],
+    level: "Intermediate",
+    description:
+      "Clean up shin angle, arm drive, and ground contact on the fly.",
+    video: "https://www.youtube.com/embed/ocJq7WvYp3M",
+  },
+  {
+    id: "sc-mobility",
+    title: "Pre-training mobility flow",
+    areas: ["Mobility", "Recovery"],
+    level: "Recovery",
+    description:
+      "Open the hips, ankles, and t-spine before you load anything.",
+    video: "https://www.youtube.com/embed/4BOTvaRaDjI",
+  },
+  {
+    id: "sc-recovery",
+    title: "Post-session reset & recovery",
+    areas: ["Recovery", "Mobility"],
+    level: "Recovery",
+    description:
+      "Downshift the nervous system and keep useful range of motion.",
+    video: "https://www.youtube.com/embed/2L2lnxIcNmo",
+  },
+  {
+    id: "sc-power",
+    title: "Explosive power circuit",
+    areas: ["Power", "Strength"],
+    level: "Advanced",
+    description:
+      "Short, high-quality efforts for more potent first steps.",
+    video: "https://www.youtube.com/embed/7Zg1F0v0u0M",
+  },
+  {
+    id: "sc-endurance",
+    title: "Repeat-effort conditioning",
+    areas: ["Endurance", "Conditioning"],
+    level: "Intermediate",
+    description:
+      "Repeat quality efforts without letting your form slip.",
+    video: "https://www.youtube.com/embed/2L2lnxIcNmo",
+  },
+  {
+    id: "sc-core2",
+    title: "Side plank anti-lateral series",
+    areas: ["Core", "Strength"],
+    level: "Foundation",
+    description:
+      "Build lateral stability that carries into every cut and jump.",
+    video: "https://www.youtube.com/embed/4BOTvaRaDjI",
+  },
+];
+
 const defaultState = {
   user: null,
   profile: null,
@@ -170,6 +361,7 @@ const defaultState = {
   drills: { saved: [], completed: [] },
   wellness: [],
   selectedSport: SPORTS[0],
+  devMode: DEVMODES[0],
   calendarMonth: null,
   calendarYear: null,
 };
@@ -232,6 +424,7 @@ function loadUserData() {
   state.drills = safeGet(userKey("drills"), { saved: [], completed: [] });
   state.wellness = safeGet(userKey("wellness"), []);
   state.selectedSport = safeGet(userKey("sport"), SPORTS[0]);
+  state.devMode = safeGet(userKey("devMode"), DEVMODES[0]);
   state.calendarMonth = safeGet(userKey("calMonth"), null);
   state.calendarYear = safeGet(userKey("calYear"), null);
 
@@ -253,6 +446,7 @@ function saveUserData() {
   safeSet(userKey("drills"), state.drills);
   safeSet(userKey("wellness"), state.wellness);
   safeSet(userKey("sport"), state.selectedSport);
+  safeSet(userKey("devMode"), state.devMode);
   safeSet(userKey("calMonth"), state.calendarMonth);
   safeSet(userKey("calYear"), state.calendarYear);
 
@@ -305,8 +499,13 @@ function switchUser(newUser) {
 export {
   SPORTS,
   DRILLS,
+  BASKETBALL_DRILLS,
+  STRENGTH_DRILLS,
   DRILL_LEVELS,
   SOCCER_FILTERS,
+  BASKETBALL_FILTERS,
+  STRENGTH_FILTERS,
+  DEVMODES,
   defaultState,
   loadState,
   loadUserData,
