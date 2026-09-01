@@ -216,3 +216,15 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
+/* ── Development motion ────────────────────────────── */
+
+@media (hover: hover) {
+  .drill-card {
+    transition: transform var(--transition-base), box-shadow var(--transition-base), border-color var(--transition-base);
+  }
+
+  .drill-card:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-md);
+  }
+}

@@ -274,3 +274,15 @@
     font-size: 32px;
   }
 }
+
+/* ── Profile motion ────────────────────────────────── */
+
+@media (hover: hover) {
+  .unit-option span {
+    transition: transform var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast), box-shadow var(--transition-fast);
+  }
+
+  .unit-option:hover span {
+    transform: translateY(-1px);
+  }
+}

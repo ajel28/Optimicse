@@ -353,3 +353,41 @@ em {
     border-top: 1px solid var(--line);
   }
 }
+/* ── Home motion ───────────────────────────────────── */
+
+.hero-copy > * {
+  animation: fade-up 0.6s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.hero-copy > *:nth-child(1) { animation-delay: 0.05s; }
+.hero-copy > *:nth-child(2) { animation-delay: 0.12s; }
+.hero-copy > *:nth-child(3) { animation-delay: 0.19s; }
+.hero-copy > *:nth-child(4) { animation-delay: 0.26s; }
+
+.home-band > *:not(h2) {
+  animation: fade-up 0.6s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.home-band > *:not(h2):nth-child(1) { animation-delay: 0.05s; }
+.home-band > *:not(h2):nth-child(2) { animation-delay: 0.1s; }
+.home-band > *:not(h2):nth-child(3) { animation-delay: 0.15s; }
+
+.feature {
+  transition: transform var(--transition-base), border-color var(--transition-base), background var(--transition-base);
+}
+
+@media (hover: hover) {
+  .feature:hover {
+    background: var(--purple-overlay-light);
+    border-top-color: var(--purple-overlay-border);
+    transform: translateY(-3px);
+  }
+}
+
+.footer-link {
+  display: inline-block;
+}
+
+.footer-link:hover {
+  animation: float-y 1.6s ease-in-out infinite;
+}

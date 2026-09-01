@@ -879,3 +879,45 @@
   color: var(--muted);
   font-size: var(--text-sm);
 }
+
+/* ── Tracker motion ────────────────────────────────── */
+
+.cal-cell {
+  transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-base);
+}
+
+@media (hover: hover) {
+  .cal-cell:hover {
+    transform: translateY(-2px);
+  }
+}
+
+.cal-cell.has-sessions:hover {
+  box-shadow: var(--shadow-glow);
+}
+
+.stats-grid {
+  perspective: 900px;
+}
+
+@media (hover: hover) {
+  .stat-card {
+    transition: transform var(--transition-base), box-shadow var(--transition-base), border-color var(--transition-base);
+  }
+
+  .stat-card:hover {
+    transform: translateY(-4px) rotateX(2deg);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+.history-item {
+  transition: transform var(--transition-base), border-color var(--transition-base), box-shadow var(--transition-base);
+}
+
+@media (hover: hover) {
+  .history-item:hover {
+    transform: translateX(4px);
+    box-shadow: var(--shadow-sm);
+  }
+}

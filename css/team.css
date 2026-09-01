@@ -203,3 +203,18 @@
     margin-top: var(--space-12);
   }
 }
+/* ── Team motion ───────────────────────────────────── */
+
+@media (hover: hover) {
+  .team-card {
+    transition: transform var(--transition-base), box-shadow var(--transition-base), border-color var(--transition-base);
+  }
+
+  .team-card:hover {
+    transform: translateY(-4px) rotate(-0.5deg);
+  }
+
+  .team-avatar {
+    animation: float-y 4s ease-in-out infinite;
+  }
+}

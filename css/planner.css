@@ -270,3 +270,29 @@
   line-height: 1.5;
   margin-top: var(--space-2);
 }
+
+/* ── Planner motion ────────────────────────────────── */
+
+@media (hover: hover) {
+  .day-cell {
+    transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast), background var(--transition-base);
+  }
+
+  .day-cell:hover:not(:disabled) {
+    transform: translateY(-2px);
+  }
+
+  .day-cell.has-session:hover {
+    box-shadow: var(--shadow-glow);
+  }
+}
+
+.week-tabs .tab {
+  transition: transform var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), background var(--transition-base);
+}
+
+@media (hover: hover) {
+  .week-tabs .tab:not(.is-active):hover {
+    transform: translateY(-1px);
+  }
+}

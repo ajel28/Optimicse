@@ -763,3 +763,25 @@
   font-size: var(--text-xs);
   font-style: normal;
 }
+
+/* ── Insights motion ───────────────────────────────── */
+
+@media (hover: hover) {
+  .pb-card {
+    transition: transform var(--transition-base), box-shadow var(--transition-base), border-color var(--transition-base);
+  }
+
+  .pb-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-md);
+  }
+
+  .next-drill-card {
+    transition: transform var(--transition-base), box-shadow var(--transition-base), border-color var(--transition-base);
+  }
+
+  .next-drill-card:hover {
+    transform: translateY(-3px) scale(1.01);
+    box-shadow: var(--shadow-md);
+  }
+}
