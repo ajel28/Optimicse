@@ -776,3 +776,18 @@ legend {
   outline: none;
   box-shadow: var(--shadow-focus);
 }
+/* ── Light theme tweaks ────────────────────────────── */
+.theme-light .google-button {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  color: #2b2736;
+}
+
+.theme-light .google-button:hover:not(:disabled) {
+  background: #f3f2f7;
+}
+
+.theme-light .google-button:active:not(:disabled) {
+  background: var(--muted);
+  color: #ffffff;
+}

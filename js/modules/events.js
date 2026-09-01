@@ -16,6 +16,7 @@ import { refreshAiInsights } from "./renderers/insights.js";
 import { planForWeek, activeWeek } from "./renderers/planner.js";
 import { isNative, pickPhoto } from "./native.js";
 import { computeLoad } from "./load.js";
+import { toggle as toggleTheme } from "./theme.js";
 import { checkUsername, USERNAME_RE, normalizeUsername } from "./usernames.js";
 import {
   loginWithRedirect,
@@ -112,6 +113,16 @@ export function bindEvents(route) {
     cleanupFunctions.push(() => {
       menuButton.removeEventListener("click", toggleMenu);
       mainNav.removeEventListener("click", handleNavClick);
+    });
+  }
+
+  // Global light/dark theme toggle
+  const themeToggle = document.querySelector("#theme-toggle");
+  if (themeToggle) {
+    const onClickTheme = () => toggleTheme();
+    themeToggle.addEventListener("click", onClickTheme);
+    cleanupFunctions.push(() => {
+      themeToggle.removeEventListener("click", onClickTheme);
     });
   }
 

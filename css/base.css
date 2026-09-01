@@ -14,7 +14,7 @@ html {
 
 body {
   margin: 0;
-  background: var(--ink);
+  background: var(--app-bg);
   color: var(--text);
   font-family: var(--font-sans);
   font-size: var(--text-base);

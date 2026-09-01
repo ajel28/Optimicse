@@ -315,4 +315,5 @@ export {
   setState,
   resetState,
   switchUser,
+  userKey,
 };
