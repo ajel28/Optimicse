@@ -99,8 +99,12 @@ em {
   display: none;
 }
 
-.theme-toggle {
+.main-nav {
   margin-left: auto;
+}
+
+.theme-toggle {
+  margin-left: var(--space-3);
   margin-right: var(--space-1);
 }
 
@@ -109,6 +113,10 @@ em {
 }
 
 @media (max-width: 767px) {
+  .main-nav {
+    margin-left: 0;
+  }
+
   .theme-toggle {
     margin-left: auto;
     margin-right: var(--space-1);
