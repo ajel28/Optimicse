@@ -162,8 +162,14 @@ export function renderDevelopment() {
         </div>
       </div>
     </section>
-    ${renderFilterBar(sheet, matched.length)}
-    ${renderSuggestions(state, sheet, matched)}
-    ${renderLibrary(state, sheet, matched)}`
+    <div class="dev-layout">
+      <aside class="dev-sidebar">
+        ${renderFilterBar(sheet, matched.length)}
+      </aside>
+      <div class="dev-main">
+        ${renderSuggestions(state, sheet, matched)}
+        ${renderLibrary(state, sheet, matched)}
+      </div>
+    </div>`
   );
 }

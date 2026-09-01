@@ -18,14 +18,31 @@
   margin-top: var(--space-6);
 }
 
+/* ── Layout: sticky filter sidebar + content column ─────────────── */
+
+.dev-layout {
+  align-items: start;
+  display: grid;
+  gap: var(--space-8);
+  grid-template-columns: 320px 1fr;
+  margin-top: var(--space-16);
+}
+
+.dev-sidebar {
+  position: sticky;
+  top: calc(var(--topbar-height) + var(--space-6));
+  display: flex;
+  flex-direction: column;
+}
+
 /* ── Premade filter bar ─────────────────────────────────────────── */
 
 .filter-bar {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-2xl);
-  margin-top: var(--space-20);
   padding: var(--space-6);
+  box-shadow: var(--shadow-sm);
 }
 
 .filter-bar-head {
@@ -92,7 +109,7 @@
 /* ── Sections ───────────────────────────────────────────────────── */
 
 .ai-suggestions {
-  margin-top: var(--space-20);
+  margin-top: var(--space-8);
 }
 
 .ai-note {
@@ -136,7 +153,7 @@
 .drill-grid {
   display: grid;
   gap: var(--space-5);
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   margin-top: var(--space-8);
 }
 
@@ -185,6 +202,20 @@
   margin: var(--space-4) 0;
 }
 
+@media (max-width: 1023px) {
+  .dev-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .dev-sidebar {
+    position: static;
+  }
+
+  .filter-bar {
+    margin-top: var(--space-8);
+  }
+}
+
 @media (max-width: 767px) {
   .development-hero {
     display: block;
@@ -194,12 +225,8 @@
     margin-top: var(--space-7);
   }
 
-  .ai-suggestions {
-    margin-top: var(--space-15);
-  }
-
-  .drill-library {
-    margin-top: var(--space-15);
+  .dev-layout {
+    margin-top: var(--space-12);
   }
 
   .filter-label {
@@ -208,12 +235,6 @@
 
   .drill-grid {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (min-width: 768px) and (max-width: 1023px) {
-  .drill-grid {
-    grid-template-columns: repeat(2, 1fr);
   }
 }
 /* ── Development motion ────────────────────────────── */
