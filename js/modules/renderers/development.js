@@ -190,6 +190,17 @@ function renderHero(kit) {
 export function renderDevelopment() {
   const state = getState();
   const mode = DEVMODES.includes(state.devMode) ? state.devMode : DEVMODES[0];
+
+  if (mode === "Nutrition") {
+    return layout(
+      "Development lab",
+      "02 / Player workspace",
+      `${renderNutritionHero()}
+      ${renderModeSelector(mode)}
+      ${renderNutrition(state)}`
+    );
+  }
+
   const kit = KITS[mode];
   const sheet = selectedSheet(state);
   const matched = kit.pool.filter((d) => matchesFilter(d, sheet));
@@ -209,4 +220,124 @@ export function renderDevelopment() {
       </div>
     </div>`
   );
+}
+
+// ── Nutrition: per-player meal plan builder ───────────────────────
+
+const MEAL_SLOTS = ["Breakfast", "Lunch", "Dinner", "Snacks"];
+
+function renderNutritionHero() {
+  return `<section class="development-hero">
+    <div>
+      <span class="eyebrow">Nutrition lab</span>
+      <h2>Set your targets.<br>Build the <em>game-day plate.</em></h2>
+    </div>
+    <div>
+      <p>Pick daily calorie and macro targets, then build a schedule that fuels training. Everything saves to your account.</p>
+      <div class="hero-meta">
+        <span class="badge">Personal plan</span>
+        <span class="badge">${MEAL_SLOTS.length} meal slots</span>
+      </div>
+    </div>
+  </section>`;
+}
+
+function mealTotals(meals) {
+  const totals = { calories: 0, protein: 0, carbs: 0, fat: 0, count: 0 };
+  for (const slot of meals) {
+    for (const item of slot.items || []) {
+      totals.calories += Number(item.calories) || 0;
+      totals.protein += Number(item.protein) || 0;
+      totals.carbs += Number(item.carbs) || 0;
+      totals.fat += Number(item.fat) || 0;
+      totals.count += 1;
+    }
+  }
+  return totals;
+}
+
+function macroInput(targets, label, value, id) {
+  return `<div class="macro-field">
+    <label class="macro-label" for="${id}">${label}</label>
+    <input class="macro-input" id="${id}" type="number" min="0" inputmode="numeric" value="${value}">
+    <span class="macro-unit">${label === "Calories" ? "kcal" : "g"}</span>
+  </div>`;
+}
+
+function renderNutrition(state) {
+  const plan = state.meals || {};
+  const targets = plan.targets || {};
+  const slots = plan.meals && plan.meals.length ? plan.meals : MEAL_SLOTS.map((s) => ({ slot: s, items: [] }));
+  const totals = mealTotals(slots);
+  const pct = (v, t) => (t > 0 ? Math.min(100, Math.round((v / t) * 100)) : 0);
+
+  const targetCards = `
+    <div class="target-grid">
+      ${macroInput(targets, "Calories", targets.calories, "nm-cal")}
+      ${macroInput(targets, "Protein", targets.protein, "nm-protein")}
+      ${macroInput(targets, "Carbs", targets.carbs, "nm-carbs")}
+      ${macroInput(targets, "Fat", targets.fat, "nm-fat")}
+    </div>
+    <button class="button button--primary" id="nm-save-targets" type="button">Save targets</button>`;
+
+  const macroRow = (label, value, target) => `
+    <div class="total-row">
+      <span class="total-label">${label}</span>
+      <span class="total-value">${value}<small>${target ? ` / ${target}` : ""}</small></span>
+      <div class="total-track"><span class="total-fill" style="width:${pct(value, target)}%"></span></div>
+    </div>`;
+
+  const totalsCard = `
+    <div class="totals-card">
+      <div class="section-bar">
+        <div><span class="eyebrow">Daily totals</span><h3>${totals.count} item${totals.count === 1 ? "" : "s"}</h3></div>
+        <span class="badge">${totals.calories} kcal</span>
+      </div>
+      ${macroRow("Calories", totals.calories, targets.calories)}
+      ${macroRow("Protein", `${totals.protein} g`, targets.protein)}
+      ${macroRow("Carbs", `${totals.carbs} g`, targets.carbs)}
+      ${macroRow("Fat", `${totals.fat} g`, targets.fat)}
+    </div>`;
+
+  const mealCards = slots
+    .map((slot) => {
+      const items = (slot.items || [])
+        .map(
+          (it, i) => `<li class="meal-item" data-slot="${esc(slot.slot)}">
+            <span class="meal-item-name">${esc(it.name || "—")}</span>
+            <span class="meal-item-macros">${Number(it.calories) || 0} kcal &middot; P${Number(it.protein) || 0} C${Number(it.carbs) || 0} F${Number(it.fat) || 0}</span>
+            <button class="meal-remove" data-remove-slot="${esc(slot.slot)}" data-remove-index="${i}" type="button" aria-label="Remove">&#10005;</button>
+          </li>`
+        )
+        .join("");
+      return `<section class="meal-card" data-slot-card="${esc(slot.slot)}">
+        <h3 class="meal-card-title">${esc(slot.slot)}</h3>
+        <ul class="meal-list">${items || `<li class="meal-empty">Nothing yet</li>`}</ul>
+        <form class="meal-add" data-slot="${esc(slot.slot)}">
+          <input class="meal-add-name" name="name" placeholder="Food or meal" required>
+          <input class="meal-add-num" name="calories" type="number" min="0" placeholder="kcal" required>
+          <input class="meal-add-num" name="protein" type="number" min="0" placeholder="P" title="Protein (g)">
+          <input class="meal-add-num" name="carbs" type="number" min="0" placeholder="C" title="Carbs (g)">
+          <input class="meal-add-num" name="fat" type="number" min="0" placeholder="F" title="Fat (g)">
+          <button class="button button--secondary" type="submit">Add</button>
+        </form>
+      </section>`;
+    })
+    .join("");
+
+  return `
+    <section class="nutrition-layout">
+      <div class="nutrition-top">
+        <div class="panel nutrition-targets">
+          <div class="section-bar">
+            <div><span class="eyebrow">Daily targets</span><h3>Fuel your day</h3></div>
+          </div>
+          ${targetCards}
+        </div>
+        ${totalsCard}
+      </div>
+      <div class="meal-schedule">
+        ${mealCards}
+      </div>
+    </section>`;
 }

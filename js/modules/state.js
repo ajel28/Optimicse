@@ -69,7 +69,7 @@ const DRILL_LEVELS = ["Foundation", "Intermediate", "Advanced", "Recovery"];
 
 // Activity selector on the Development tab. Each mode renders its own
 // filter taxonomy + library (soccer, basketball, strength & conditioning).
-const DEVMODES = ["Soccer", "Basketball", "Strength & Conditioning"];
+const DEVMODES = ["Soccer", "Basketball", "Strength & Conditioning", "Nutrition"];
 
 // Basketball drill taxonomy — the Development tab builds filter chips
 // straight from this object (same shape as SOCCER_FILTERS).
@@ -362,6 +362,15 @@ const defaultState = {
   wellness: [],
   selectedSport: SPORTS[0],
   devMode: DEVMODES[0],
+  meals: {
+    targets: { calories: 2500, protein: 150, carbs: 300, fat: 60 },
+    meals: [
+      { slot: "Breakfast", items: [] },
+      { slot: "Lunch", items: [] },
+      { slot: "Dinner", items: [] },
+      { slot: "Snacks", items: [] },
+    ],
+  },
   calendarMonth: null,
   calendarYear: null,
 };
@@ -423,6 +432,7 @@ function loadUserData() {
   state.plans = safeGet(userKey("plans"), []);
   state.drills = safeGet(userKey("drills"), { saved: [], completed: [] });
   state.wellness = safeGet(userKey("wellness"), []);
+  state.meals = safeGet(userKey("meals"), JSON.parse(JSON.stringify(defaultState.meals)));
   state.selectedSport = safeGet(userKey("sport"), SPORTS[0]);
   state.devMode = safeGet(userKey("devMode"), DEVMODES[0]);
   state.calendarMonth = safeGet(userKey("calMonth"), null);
@@ -445,6 +455,7 @@ function saveUserData() {
   safeSet(userKey("plans"), state.plans);
   safeSet(userKey("drills"), state.drills);
   safeSet(userKey("wellness"), state.wellness);
+  safeSet(userKey("meals"), state.meals);
   safeSet(userKey("sport"), state.selectedSport);
   safeSet(userKey("devMode"), state.devMode);
   safeSet(userKey("calMonth"), state.calendarMonth);

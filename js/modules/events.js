@@ -504,6 +504,7 @@ function bindDevelopmentEvents(cleanupFunctions) {
   const clearButton = document.querySelector("#filter-clear");
   const drillActions = document.querySelectorAll("[data-drill-action]");
   const shuffleButton = document.querySelector("#dev-shuffle");
+  bindNutritionEvents(cleanupFunctions);
 
   // Activity selector → switch the Development lab between modes
   const modeTabs = document.querySelectorAll("[data-dev-mode]");
@@ -625,6 +626,88 @@ function bindDevelopmentEvents(cleanupFunctions) {
 
     button.addEventListener("click", handleDrillAction);
     cleanupFunctions.push(() => button.removeEventListener("click", handleDrillAction));
+  });
+}
+
+function bindNutritionEvents(cleanupFunctions) {
+  // Save daily macro targets
+  const saveTargets = document.querySelector("#nm-save-targets");
+  if (saveTargets) {
+    const handleSaveTargets = () => {
+      if (!requireAuth()) return;
+      const state = getState();
+      const meals = state.meals || { targets: {}, meals: [] };
+      setState({
+        ...state,
+        meals: {
+          ...meals,
+          targets: {
+            calories: Number(document.querySelector("#nm-cal")?.value) || 0,
+            protein: Number(document.querySelector("#nm-protein")?.value) || 0,
+            carbs: Number(document.querySelector("#nm-carbs")?.value) || 0,
+            fat: Number(document.querySelector("#nm-fat")?.value) || 0,
+          },
+        },
+      });
+      showToast("Nutrition targets saved");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    };
+    saveTargets.addEventListener("click", handleSaveTargets);
+    cleanupFunctions.push(() => saveTargets.removeEventListener("click", handleSaveTargets));
+  }
+
+  // Add a food item to a meal slot
+  const addForms = document.querySelectorAll(".meal-add");
+  addForms.forEach((form) => {
+    const handleAdd = (e) => {
+      e.preventDefault();
+      if (!requireAuth()) return;
+      const slot = form.dataset.slot;
+      const state = getState();
+      const meals = state.meals || { targets: {}, meals: [] };
+      const slots = meals.meals && meals.meals.length ? meals.meals.map((s) => ({ ...s, items: [...(s.items || [])] })) : [];
+      const target = slots.find((s) => s.slot === slot);
+      const fd = new FormData(form);
+      const name = (fd.get("name") || "").trim();
+      if (!name) return;
+      const item = {
+        name,
+        calories: Number(fd.get("calories")) || 0,
+        protein: Number(fd.get("protein")) || 0,
+        carbs: Number(fd.get("carbs")) || 0,
+        fat: Number(fd.get("fat")) || 0,
+      };
+      if (target) target.items.push(item);
+      else slots.push({ slot, items: [item] });
+
+      setState({ ...state, meals: { ...meals, meals: slots } });
+      form.reset();
+      showToast(`${item.name} added to ${slot}`);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    };
+    form.addEventListener("submit", handleAdd);
+    cleanupFunctions.push(() => form.removeEventListener("submit", handleAdd));
+  });
+
+  // Remove a food item from a meal slot
+  const removeButtons = document.querySelectorAll(".meal-remove");
+  removeButtons.forEach((btn) => {
+    const handleRemove = () => {
+      if (!requireAuth()) return;
+      const slot = btn.dataset.removeSlot;
+      const index = Number(btn.dataset.removeIndex);
+      const state = getState();
+      const meals = state.meals || { targets: {}, meals: [] };
+      const slots = meals.meals.map((s) => ({ ...s, items: [...(s.items || [])] }));
+      const target = slots.find((s) => s.slot === slot);
+      if (!target) return;
+      target.items.splice(index, 1);
+      setState({ ...state, meals: { ...meals, meals: slots } });
+      showToast("Item removed");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    };
+    btn.addEventListener("click", handleRemove);
+    cleanupFunctions.push(() => btn.removeEventListener("click", handleRemove));
   });
 }
 
