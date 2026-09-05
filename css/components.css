@@ -1,5 +1,20 @@
 @import "./variables.css";
 
+/* Shared centered content box. Every page (home and routed) uses the
+   same max-width + gutter so content aligns edge-to-edge across the
+   whole app at any viewport width. */
+.container {
+  margin-inline: auto;
+  max-width: var(--max-width);
+  padding-inline: var(--container-padding);
+}
+
+@media (max-width: 767px) {
+  .container {
+    padding-inline: var(--container-padding-mobile);
+  }
+}
+
 .eyebrow {
   color: var(--purple-2);
   font-family: var(--font-sans);
