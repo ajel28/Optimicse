@@ -400,6 +400,60 @@ function safeSet(key, value) {
   }
 }
 
+function asStringArray(value) {
+  return Array.isArray(value) ? value.filter((v) => typeof v === "string") : [];
+}
+
+function nonNegInt(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+}
+
+function normalizeMeals(value) {
+  const fallback = JSON.parse(JSON.stringify(defaultState.meals));
+  if (!value || typeof value !== "object") return fallback;
+  const targets = value.targets || {};
+  return {
+    targets: {
+      calories: nonNegInt(targets.calories),
+      protein: nonNegInt(targets.protein),
+      carbs: nonNegInt(targets.carbs),
+      fat: nonNegInt(targets.fat),
+    },
+    meals: Array.isArray(value.meals)
+      ? value.meals
+          .filter((s) => s && typeof s === "object")
+          .map((s) => ({
+            slot: String(s.slot || ""),
+            items: Array.isArray(s.items)
+              ? s.items
+                  .filter((i) => i && typeof i === "object")
+                  .map((i) => ({
+                    name: String(i.name || ""),
+                    calories: nonNegInt(i.calories),
+                    protein: nonNegInt(i.protein),
+                    carbs: nonNegInt(i.carbs),
+                    fat: nonNegInt(i.fat),
+                  }))
+              : [],
+          }))
+      : fallback.meals,
+  };
+}
+
+function normalizeDrills(value) {
+  if (!value || typeof value !== "object") {
+    return { saved: [], completed: [], focus: [], levels: [], shuffleSeed: 0 };
+  }
+  return {
+    saved: asStringArray(value.saved),
+    completed: asStringArray(value.completed),
+    focus: asStringArray(value.focus),
+    levels: asStringArray(value.levels),
+    shuffleSeed: nonNegInt(value.shuffleSeed),
+  };
+}
+
 function loadState() {
   try {
     const global = safeGet("optimicse_global", {});
@@ -428,11 +482,15 @@ function loadUserData() {
   if (!state.user) return;
 
   state.profile = safeGet(userKey("profile"), null);
-  state.sessions = safeGet(userKey("sessions"), []);
-  state.plans = safeGet(userKey("plans"), []);
-  state.drills = safeGet(userKey("drills"), { saved: [], completed: [] });
-  state.wellness = safeGet(userKey("wellness"), []);
-  state.meals = safeGet(userKey("meals"), JSON.parse(JSON.stringify(defaultState.meals)));
+  const rawSessions = safeGet(userKey("sessions"), []);
+  const rawPlans = safeGet(userKey("plans"), []);
+  const rawWellness = safeGet(userKey("wellness"), []);
+
+  state.sessions = Array.isArray(rawSessions) ? rawSessions : [];
+  state.plans = Array.isArray(rawPlans) ? rawPlans : [];
+  state.drills = normalizeDrills(safeGet(userKey("drills"), {}));
+  state.wellness = Array.isArray(rawWellness) ? rawWellness : [];
+  state.meals = normalizeMeals(safeGet(userKey("meals"), null));
   state.selectedSport = safeGet(userKey("sport"), SPORTS[0]);
   state.devMode = safeGet(userKey("devMode"), DEVMODES[0]);
   state.calendarMonth = safeGet(userKey("calMonth"), null);
