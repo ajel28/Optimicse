@@ -45,6 +45,17 @@ const DATA_FILE = path.join(__dirname, "data.json");
 
 const usePostgres = Boolean(DATABASE_URL);
 
+// Join codes never use ambiguous characters (0/O/1/I/L).
+const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+function generateJoinCode() {
+  let out = "";
+  for (let i = 0; i < 6; i++) {
+    out += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  }
+  return out;
+}
+
 // ── Postgres backend ───────────────────────────────────────────────
 
 let pg = null;
@@ -55,6 +66,13 @@ async function initPostgres() {
   await pg.query(`
     CREATE TABLE IF NOT EXISTS user_state (
       sub        TEXT PRIMARY KEY,
+      data       JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await pg.query(`
+    CREATE TABLE IF NOT EXISTS teams (
+      id         TEXT PRIMARY KEY,
       data       JSONB NOT NULL,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
@@ -80,6 +98,47 @@ async function pgPut(sub, record) {
   );
 }
 
+async function pgGetTeam(teamId) {
+  const { rows } = await pg.query(
+    "SELECT data FROM teams WHERE id = $1",
+    [teamId]
+  );
+  return rows.length ? rows[0].data : null;
+}
+
+async function pgPutTeam(team) {
+  await pg.query(
+    `INSERT INTO teams (id, data, updated_at)
+     VALUES ($1, $2, now())
+     ON CONFLICT (id)
+     DO UPDATE SET data = EXCLUDED.data, updated_at = now()`,
+    [team.id, JSON.stringify(team)]
+  );
+}
+
+async function pgRemoveTeamMember(teamId, sub) {
+  const team = await pgGetTeam(teamId);
+  if (!team) return null;
+  team.roster = (team.roster || []).filter((r) => r.sub !== sub);
+  await pgPutTeam(team);
+  return team;
+}
+
+async function pgRegenerateTeamCode(team) {
+  let code = generateJoinCode();
+  let existing = await findTeamByCode(code);
+  let tries = 0;
+  while (existing && tries < 10) {
+    code = generateJoinCode();
+    existing = await findTeamByCode(code);
+    tries++;
+  }
+  team.joinCode = code;
+  team.updatedAt = new Date().toISOString();
+  await pgPutTeam(team);
+  return team;
+}
+
 // ── JSON file backend ───────────────────────────────────────────────
 
 let store = {};
@@ -89,10 +148,11 @@ function loadStore() {
   try {
     if (fs.existsSync(DATA_FILE)) {
       store = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
+      store.teams = store.teams || {};
     }
   } catch (err) {
     console.error("Failed to load data file:", err);
-    store = {};
+    store = { teams: {} };
   }
 }
 
@@ -130,6 +190,55 @@ async function putRecord(sub, record) {
   }
   store[sub] = record;
   scheduleSave();
+}
+
+// ── Team storage API ────────────────────────────────────────────────
+
+async function getTeam(teamId) {
+  if (usePostgres) return await pgGetTeam(teamId);
+  return store.teams[teamId] || null;
+}
+
+async function putTeam(team) {
+  if (usePostgres) {
+    await pgPutTeam(team);
+    return;
+  }
+  store.teams = store.teams || {};
+  store.teams[team.id] = team;
+  scheduleSave();
+}
+
+async function findTeamByCode(code) {
+  const lookup = String(code || "").toUpperCase();
+  if (usePostgres) {
+    const { rows } = await pg.query(
+      `SELECT data FROM teams WHERE data->>'joinCode' = $1 LIMIT 1`,
+      [lookup]
+    );
+    return rows.length ? rows[0].data : null;
+  }
+  for (const team of Object.values(store.teams || {})) {
+    if (String(team.joinCode || "").toUpperCase() === lookup) return team;
+  }
+  return null;
+}
+
+async function removeTeamMember(teamId, sub) {
+  if (usePostgres) return await pgRemoveTeamMember(teamId, sub);
+  const team = store.teams[teamId];
+  if (!team) return null;
+  team.roster = (team.roster || []).filter((r) => r.sub !== sub);
+  scheduleSave();
+  return team;
+}
+
+async function regenerateTeamCode(team) {
+  if (usePostgres) return await pgRegenerateTeamCode(team);
+  team.joinCode = generateJoinCode();
+  team.updatedAt = new Date().toISOString();
+  scheduleSave();
+  return team;
 }
 
 /**
@@ -267,6 +376,10 @@ app.put("/api/state", requireAuth, async (req, res) => {
       selectedSport: body.selectedSport ?? null,
       calendarMonth: body.calendarMonth ?? null,
       calendarYear: body.calendarYear ?? null,
+      team: body.team ?? null,
+      roster: body.roster ?? [],
+      defaultVisibility: body.defaultVisibility ?? "private",
+      sharedSessions: body.sharedSessions ?? [],
     },
   };
 
@@ -275,6 +388,221 @@ app.put("/api/state", requireAuth, async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     console.error("PUT /api/state failed:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// ── Team API ────────────────────────────────────────────────────────
+
+// Validate a join code without joining (used by the join form to
+// confirm the code exists before submitting).
+app.get("/api/teams/lookup", requireAuth, async (req, res) => {
+  const code = String(req.query.code || "").trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) {
+    res.status(400).json({ error: "Invalid code format" });
+    return;
+  }
+  try {
+    const team = await findTeamByCode(code);
+    if (!team) {
+      res.status(404).json({ error: "No team found for that code" });
+      return;
+    }
+    const { joinCode, ...safe } = team;
+    res.json({ team: { ...safe, hasCode: true } });
+  } catch (err) {
+    console.error("GET /api/teams/lookup failed:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// Coach creates a team. Server owns join-code generation so codes are
+// unique and collision-free.
+app.post("/api/teams", requireAuth, async (req, res) => {
+  const { name, sport, accentColor } = req.body || {};
+  if (!name || typeof name !== "string" || !name.trim()) {
+    res.status(400).json({ error: "Team name is required" });
+    return;
+  }
+
+  const user = req.userSub;
+  const now = new Date().toISOString();
+  const team = {
+    id: `team_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    name: name.trim(),
+    sport: sport || "Soccer",
+    accentColor: accentColor || "#3b82f6",
+    joinCode: generateJoinCode(),
+    coachSub: user,
+    createdAt: now,
+    updatedAt: now,
+    roster: [],
+  };
+
+  try {
+    await putTeam(team);
+    res.json({ team });
+  } catch (err) {
+    console.error("POST /api/teams failed:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// Get a team + roster (coach or roster member).
+app.get("/api/teams/:id", requireAuth, async (req, res) => {
+  const teamId = String(req.params.id || "");
+  if (!teamId) {
+    res.status(400).json({ error: "Team id is required" });
+    return;
+  }
+  try {
+    const team = await getTeam(teamId);
+    if (!team) {
+      res.status(404).json({ error: "Team not found" });
+      return;
+    }
+    const isMember = team.coachSub === req.userSub ||
+      (team.roster || []).some((r) => r.sub === req.userSub);
+    if (!isMember) {
+      res.status(403).json({ error: "Not a member of this team" });
+      return;
+    }
+    res.json({ team });
+  } catch (err) {
+    console.error("GET /api/teams/:id failed:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// Player joins a team by join code.
+app.post("/api/teams/join", requireAuth, async (req, res) => {
+  const { code, player } = req.body || {};
+  const clean = String(code || "").trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(clean)) {
+    res.status(400).json({ error: "Invalid code format" });
+    return;
+  }
+  try {
+    const team = await findTeamByCode(clean);
+    if (!team) {
+      res.status(404).json({ error: "No team found for that code" });
+      return;
+    }
+    const roster = team.roster || [];
+    if (team.coachSub === req.userSub) {
+      res.status(409).json({ error: "You are the coach of this team" });
+      return;
+    }
+    if (roster.some((r) => r.sub === req.userSub)) {
+      res.status(409).json({ error: "Already a member" });
+      return;
+    }
+    roster.push({
+      sub: req.userSub,
+      username: player?.username || "",
+      firstName: player?.firstName || "",
+      lastName: player?.lastName || "",
+      photo: player?.photo || "",
+      position: player?.position || "",
+      joinedAt: new Date().toISOString(),
+    });
+    team.roster = roster;
+    team.updatedAt = new Date().toISOString();
+    await putTeam(team);
+    const { joinCode, ...safe } = team;
+    res.json({ team: { ...safe, hasCode: true }, roster: team.roster });
+  } catch (err) {
+    console.error("POST /api/teams/join failed:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// Player leaves a team.
+app.post("/api/teams/leave", requireAuth, async (req, res) => {
+  const { teamId } = req.body || {};
+  if (!teamId) {
+    res.status(400).json({ error: "Team id is required" });
+    return;
+  }
+  try {
+    const team = await removeTeamMember(teamId, req.userSub);
+    if (!team) {
+      res.status(404).json({ error: "Team not found" });
+      return;
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("POST /api/teams/leave failed:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// Coach removes a player from the roster.
+app.delete("/api/teams/:teamId/players/:playerSub", requireAuth, async (req, res) => {
+  const { teamId, playerSub } = req.params;
+  try {
+    const team = await getTeam(teamId);
+    if (!team) {
+      res.status(404).json({ error: "Team not found" });
+      return;
+    }
+    if (team.coachSub !== req.userSub) {
+      res.status(403).json({ error: "Only the coach can remove players" });
+      return;
+    }
+    const updated = await removeTeamMember(teamId, playerSub);
+    res.json({ ok: true, roster: updated.roster });
+  } catch (err) {
+    console.error("DELETE /api/teams/:id/players/:sub failed:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// Coach regenerates the join code.
+app.put("/api/teams/:teamId/code", requireAuth, async (req, res) => {
+  const { teamId } = req.params;
+  try {
+    const team = await getTeam(teamId);
+    if (!team) {
+      res.status(404).json({ error: "Team not found" });
+      return;
+    }
+    if (team.coachSub !== req.userSub) {
+      res.status(403).json({ error: "Only the coach can regenerate the code" });
+      return;
+    }
+    const updated = await regenerateTeamCode(team);
+    res.json({ ok: true, joinCode: updated.joinCode });
+  } catch (err) {
+    console.error("PUT /api/teams/:id/code failed:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// Coach fetches every roster member's `shared` sessions.
+app.get("/api/teams/:teamId/sessions", requireAuth, async (req, res) => {
+  const { teamId } = req.params;
+  try {
+    const team = await getTeam(teamId);
+    if (!team) {
+      res.status(404).json({ error: "Team not found" });
+      return;
+    }
+    if (team.coachSub !== req.userSub) {
+      res.status(403).json({ error: "Only the coach can view team sessions" });
+      return;
+    }
+    const sessions = [];
+    for (const member of team.roster || []) {
+      const record = await getRecord(member.sub);
+      const shared = record?.data?.sessions || [];
+      shared
+        .filter((s) => s.visibility === "shared")
+        .forEach((s) => sessions.push({ ...s, playerSub: member.sub }));
+    }
+    res.json({ sessions });
+  } catch (err) {
+    console.error("GET /api/teams/:id/sessions failed:", err);
     res.status(500).json({ error: "Server error" });
   }
 });

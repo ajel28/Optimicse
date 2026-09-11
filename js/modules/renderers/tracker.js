@@ -118,6 +118,27 @@ function sessionCardHtml(s) {
     </div>`;
 }
 
+// ── Visibility controls ─────────────────────────────────────────────
+
+// Segmented "Just me / Me + Team" toggle. Rendered inside the log form
+// when the player is on a team; absent otherwise.
+export function visibilityToggleHtml(state) {
+  if (!state.team || !state.team.id) return "";
+  const value = state.defaultVisibility === "shared" ? "shared" : "private";
+  const teamName = state.team.name || "team";
+  return `
+    <div class="visibility-toggle" role="radiogroup" aria-label="Who can see this session">
+      <button class="vis-btn${value === "private" ? " is-selected" : ""}" type="button" data-vis="private" role="radio" aria-pressed="${value === "private"}">Just me</button>
+      <button class="vis-btn${value === "shared" ? " is-selected" : ""}" type="button" data-vis="shared" role="radio" aria-pressed="${value === "shared"}">Me + ${esc(teamName)}</button>
+    </div>`;
+}
+
+// Small badge shown on history items when the session is shared.
+export function visibilityBadgeHtml(session) {
+  if (session.visibility !== "shared") return "";
+  return `<span class="history-visibility" title="Shared with my team">Team</span>`;
+}
+
 function buildDayCell(day) {
   const well = wellnessMap().get(day.date);
   return `
@@ -160,6 +181,7 @@ function historyItemHtml(item) {
         <div class="history-left">
           <span class="history-date">${formatDate(item.date)}</span>
           <span class="history-sport badge">${esc(item.sport)}</span>
+          ${visibilityBadgeHtml(item)}
         </div>
         <div class="history-right">
           <span class="history-load-badge">${esc(itemLoad)} <small>${esc(itemTier)}</small></span>
@@ -305,6 +327,31 @@ export function prependHistoryItem(session) {
   list.insertAdjacentHTML("afterbegin", historyItemHtml(session));
 }
 
+// ── This-week strip ────────────────────────────────────
+
+function weeklyStripHtml(sessions) {
+  const days = weekDaysFor(todayStr(), sessions);
+  return days
+    .map((d) => {
+      const loadSum = Math.round(d.sessions.reduce((sum, s) => sum + computeLoad(s), 0));
+      const well = wellnessMap().get(d.date);
+      return `
+        <div class="week-strip-day${d.isToday ? " is-today" : ""}${d.sessions.length ? " has-sessions" : ""}" data-date="${d.date}">
+          <small>${d.dayName}</small>
+          <strong>${d.display}</strong>
+          ${d.sessions.length ? `<span class="ws-load" title="Load this day">${esc(loadSum)}</span>` : well ? `<span class="wellness-dot" title="Checked in"></span>` : `<span class="ws-empty">&nbsp;</span>`}
+        </div>`;
+    })
+    .join("");
+}
+
+export function refreshWeeklyStrip() {
+  const el = document.querySelector("#week-strip");
+  if (!el) return false;
+  el.innerHTML = weeklyStripHtml(sessionsForSport());
+  return true;
+}
+
 // ── Daily wellness check-in card ─────────────────────────────────
 
 function sleepPickerHtml(value) {
@@ -405,40 +452,69 @@ export function renderTracker() {
     </div>
 
     <div class="tracker-layout">
-      <section class="panel calendar-panel">
-        <div class="calendar-nav">
-          <button class="icon-button" id="cal-prev" type="button" aria-label="Previous">&larr;</button>
-          <div class="calendar-nav-center">
-            <h2 class="calendar-title">${view === "week" ? weekLabel(state.calendarAnchor || todayStr()) : monthLabel(calMonth, calYear)}</h2>
-            <div class="view-toggle" aria-label="Calendar view">
-              <button class="view-toggle-btn ${view === "week" ? "is-active" : ""}" data-cal-view="week" type="button">Week</button>
-              <button class="view-toggle-btn ${view === "month" ? "is-active" : ""}" data-cal-view="month" type="button">Month</button>
+      <div class="tracker-main">
+        <div class="section-tabs" role="tablist" aria-label="Tracker views">
+          <button class="tab-btn is-current" type="button" data-tab-group="cal" data-tab-target="calendar-panel">Calendar</button>
+          <button class="tab-btn" type="button" data-tab-group="cal" data-tab-target="history-panel">History</button>
+        </div>
+        <section class="panel calendar-panel" id="calendar-panel" data-tab-panel="cal">
+          <div class="calendar-nav">
+            <button class="icon-button" id="cal-prev" type="button" aria-label="Previous">&larr;</button>
+            <div class="calendar-nav-center">
+              <h2 class="calendar-title">${view === "week" ? weekLabel(state.calendarAnchor || todayStr()) : monthLabel(calMonth, calYear)}</h2>
+              <div class="view-toggle" aria-label="Calendar view">
+                <button class="view-toggle-btn ${view === "week" ? "is-active" : ""}" data-cal-view="week" type="button">Week</button>
+                <button class="view-toggle-btn ${view === "month" ? "is-active" : ""}" data-cal-view="month" type="button">Month</button>
+              </div>
+            </div>
+            <button class="icon-button" id="cal-next" type="button" aria-label="Next">&rarr;</button>
+          </div>
+          <div class="calendar-grid">
+            <div class="calendar-header">
+              ${view === "week"
+                ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<div class="cal-day-name">${d}</div>`).join("")
+                : `<div class="cal-day-name">Sun</div>
+              <div class="cal-day-name">Mon</div>
+              <div class="cal-day-name">Tue</div>
+              <div class="cal-day-name">Wed</div>
+              <div class="cal-day-name">Thu</div>
+              <div class="cal-day-name">Fri</div>
+              <div class="cal-day-name">Sat</div>`}
+            </div>
+            <div class="calendar-body ${view === "week" ? "is-week" : ""}">
+              ${(view === "week" ? calendarDays.map(buildWeekCell) : calendarDays.map(buildDayCell)).join("")}
             </div>
           </div>
-          <button class="icon-button" id="cal-next" type="button" aria-label="Next">&rarr;</button>
-        </div>
-        <div class="calendar-grid">
-          <div class="calendar-header">
-            ${view === "week"
-              ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<div class="cal-day-name">${d}</div>`).join("")
-              : `<div class="cal-day-name">Sun</div>
-            <div class="cal-day-name">Mon</div>
-            <div class="cal-day-name">Tue</div>
-            <div class="cal-day-name">Wed</div>
-            <div class="cal-day-name">Thu</div>
-            <div class="cal-day-name">Fri</div>
-            <div class="cal-day-name">Sat</div>`}
+        </section>
+        <section class="panel history-panel" id="history-panel" data-tab-panel="cal" hidden>
+          <div class="panel-heading">
+            <h2>Session history</h2>
           </div>
-          <div class="calendar-body ${view === "week" ? "is-week" : ""}">
-            ${(view === "week" ? calendarDays.map(buildWeekCell) : calendarDays.map(buildDayCell)).join("")}
-          </div>
-        </div>
-      </section>
+          ${
+            sessions.length
+              ? `<div class="history-list">${sessions
+                  .slice()
+                  .reverse()
+                  .map(historyItemHtml)
+                  .join("")}</div>`
+              : emptyState(
+                  "No sessions yet",
+                  "Log your first session to start building your history.",
+                  button("Add session", "tracker")
+                )
+          }
+        </section>
+      </div>
 
       <div class="tracker-sidebar">
         ${wellnessCardHtml()}
 
-        <section class="panel log-panel">
+        <div class="section-tabs" role="tablist" aria-label="Log options">
+          <button class="tab-btn is-current" type="button" data-tab-group="log" data-tab-target="log-panel">Log session</button>
+          <button class="tab-btn" type="button" data-tab-group="log" data-tab-target="week-panel">This week</button>
+        </div>
+
+        <section class="panel log-panel" id="log-panel" data-tab-panel="log">
           <div class="panel-heading">
             <div>
               <span class="eyebrow">Log your performance</span>
@@ -447,6 +523,7 @@ export function renderTracker() {
             <span class="badge">${esc(sport)}</span>
           </div>
           <form id="session-form" class="data-form" novalidate>
+            ${visibilityToggleHtml(state)}
             <div class="form-row">
               <div class="form-field">
                 <label class="field-label" for="f-date">Date</label>
@@ -476,54 +553,59 @@ export function renderTracker() {
                 </div>
               </div>
             </div>
-            <div class="form-row">
-              <div class="form-field">
-                <label class="field-label" for="f-sprints">Sprints</label>
-                <div class="field-unit-wrap">
-                  <input class="field-input" id="f-sprints" name="sprints" type="number" min="0" step="1" placeholder="0" data-validate="number,positive">
-                  <span class="field-unit">reps</span>
+            <details class="adv-metrics" id="adv-metrics">
+              <summary>Advanced metrics <span class="adv-count" id="adv-count">0 filled</span></summary>
+              <div class="adv-metrics-body">
+                <div class="form-row">
+                  <div class="form-field">
+                    <label class="field-label" for="f-sprints">Sprints</label>
+                    <div class="field-unit-wrap">
+                      <input class="field-input" id="f-sprints" name="sprints" type="number" min="0" step="1" placeholder="0" data-validate="number,positive">
+                      <span class="field-unit">reps</span>
+                    </div>
+                  </div>
+                  <div class="form-field">
+                    <label class="field-label" for="f-highspeed">High-speed dist</label>
+                    <div class="field-unit-wrap">
+                      <input class="field-input" id="f-highspeed" name="highSpeed" type="number" min="0" step="1" placeholder="0" data-validate="number,positive">
+                      <span class="field-unit">m</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-field">
+                    <label class="field-label" for="f-heartavg">HR avg</label>
+                    <div class="field-unit-wrap">
+                      <input class="field-input" id="f-heartavg" name="heartAvg" type="number" min="0" step="1" placeholder="0" data-validate="number,positive">
+                      <span class="field-unit">bpm</span>
+                    </div>
+                  </div>
+                  <div class="form-field">
+                    <label class="field-label" for="f-heartmax">HR max</label>
+                    <div class="field-unit-wrap">
+                      <input class="field-input" id="f-heartmax" name="heartMax" type="number" min="0" step="1" placeholder="0" data-validate="number,positive">
+                      <span class="field-unit">bpm</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-field">
+                    <label class="field-label" for="f-accel">Accel / Decel</label>
+                    <div class="field-unit-wrap">
+                      <input class="field-input" id="f-accel" name="accelerations" type="number" min="0" step="1" placeholder="0" data-validate="number,positive">
+                      <span class="field-unit">reps</span>
+                    </div>
+                  </div>
+                  <div class="form-field">
+                    <label class="field-label" for="f-decel">Decelerations</label>
+                    <div class="field-unit-wrap">
+                      <input class="field-input" id="f-decel" name="decelerations" type="number" min="0" step="1" placeholder="0" data-validate="number,positive">
+                      <span class="field-unit">reps</span>
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div class="form-field">
-                <label class="field-label" for="f-highspeed">High-speed dist</label>
-                <div class="field-unit-wrap">
-                  <input class="field-input" id="f-highspeed" name="highSpeed" type="number" min="0" step="1" placeholder="0" data-validate="number,positive">
-                  <span class="field-unit">m</span>
-                </div>
-              </div>
-            </div>
-            <div class="form-row">
-              <div class="form-field">
-                <label class="field-label" for="f-heartavg">HR avg</label>
-                <div class="field-unit-wrap">
-                  <input class="field-input" id="f-heartavg" name="heartAvg" type="number" min="0" step="1" placeholder="0" data-validate="number,positive">
-                  <span class="field-unit">bpm</span>
-                </div>
-              </div>
-              <div class="form-field">
-                <label class="field-label" for="f-heartmax">HR max</label>
-                <div class="field-unit-wrap">
-                  <input class="field-input" id="f-heartmax" name="heartMax" type="number" min="0" step="1" placeholder="0" data-validate="number,positive">
-                  <span class="field-unit">bpm</span>
-                </div>
-              </div>
-            </div>
-            <div class="form-row">
-              <div class="form-field">
-                <label class="field-label" for="f-accel">Accel / Decel</label>
-                <div class="field-unit-wrap">
-                  <input class="field-input" id="f-accel" name="accelerations" type="number" min="0" step="1" placeholder="0" data-validate="number,positive">
-                  <span class="field-unit">reps</span>
-                </div>
-              </div>
-              <div class="form-field">
-                <label class="field-label" for="f-decel">Decelerations</label>
-                <div class="field-unit-wrap">
-                  <input class="field-input" id="f-decel" name="decelerations" type="number" min="0" step="1" placeholder="0" data-validate="number,positive">
-                  <span class="field-unit">reps</span>
-                </div>
-              </div>
-            </div>
+            </details>
             <div class="form-field">
               <label class="field-label" for="f-notes">Notes</label>
               <textarea class="field-input field-textarea" id="f-notes" name="notes" rows="2" placeholder="Recovery session, away game..."></textarea>
@@ -531,6 +613,15 @@ export function renderTracker() {
             <button class="button button--primary form-submit" id="session-submit" type="submit">Save session <span>&rarr;</span></button>
             <div class="form-message" id="session-message" role="status"></div>
           </form>
+        </section>
+
+        <section class="panel week-panel" id="week-panel" data-tab-panel="log" hidden>
+          <span class="eyebrow">This week</span>
+          <h2 class="week-panel-title">Weekly load</h2>
+          <div class="week-strip" id="week-strip">
+            ${weeklyStripHtml(sessions)}
+          </div>
+          <p class="week-panel-hint">Daily training load, summed from your logged sessions. Higher numbers mean tougher days &mdash; balance them with recovery.</p>
         </section>
 
         <section class="panel stats-panel">
@@ -552,24 +643,6 @@ export function renderTracker() {
         </section>
       </div>
     </div>
-
-    <section class="panel history-panel">
-      <div class="panel-heading">
-        <h2>Session history</h2>
-      </div>
-      ${
-        sessions.length
-          ? `<div class="history-list">${sessions
-              .slice()
-              .reverse()
-              .map(historyItemHtml)
-              .join("")}</div>`
-          : emptyState(
-              "No sessions yet",
-              "Log your first session to start building your history.",
-              button("Add session", "tracker")
-            )
-      }
-    </section>`
+  `
   );
 }

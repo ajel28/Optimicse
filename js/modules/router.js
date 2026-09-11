@@ -7,6 +7,7 @@ import { renderPlanner } from "./renderers/planner.js";
 import { renderInsights } from "./renderers/insights.js";
 import { renderProfile } from "./renderers/profile.js";
 import { renderTeam } from "./renderers/team.js";
+import { renderAbout } from "./renderers/about.js";
 import { bindEvents } from "./events.js";
 import { button, esc, playerHandle } from "./utils.js";
 
@@ -23,6 +24,7 @@ const routes = {
   insights: renderInsights,
   profile: renderProfile,
   team: renderTeam,
+  about: renderAbout,
 };
 
 let currentRoute = null;
@@ -97,6 +99,11 @@ function updateNavigation(activeRoute) {
     if (link.hasAttribute("data-coach-only")) {
       const isCoach = state.user?.role === "coach";
       link.classList.toggle("u-hidden", !isCoach);
+    }
+    // Player-only nav items (Tracker) are hidden from coaches
+    if (link.hasAttribute("data-player-only")) {
+      const isPlayer = state.user?.role === "player";
+      link.classList.toggle("u-hidden", !isPlayer);
     }
   });
 

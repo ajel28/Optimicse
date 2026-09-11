@@ -373,6 +373,10 @@ const defaultState = {
   },
   calendarMonth: null,
   calendarYear: null,
+  team: null,
+  roster: [],
+  defaultVisibility: "private",
+  sharedSessions: [],
 };
 
 let state = { ...defaultState };
@@ -454,6 +458,35 @@ function normalizeDrills(value) {
   };
 }
 
+function normalizeTeam(value) {
+  if (!value || typeof value !== "object") return null;
+  return {
+    id: String(value.id || ""),
+    name: String(value.name || ""),
+    sport: String(value.sport || ""),
+    accentColor: String(value.accentColor || "#3b82f6"),
+    joinCode: String(value.joinCode || ""),
+    coachSub: String(value.coachSub || ""),
+    createdAt: String(value.createdAt || ""),
+    updatedAt: String(value.updatedAt || ""),
+  };
+}
+
+function normalizeRoster(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((r) => r && typeof r === "object")
+    .map((r) => ({
+      sub: String(r.sub || ""),
+      username: String(r.username || ""),
+      firstName: String(r.firstName || ""),
+      lastName: String(r.lastName || ""),
+      photo: String(r.photo || ""),
+      position: String(r.position || ""),
+      joinedAt: String(r.joinedAt || ""),
+    }));
+}
+
 function loadState() {
   try {
     const global = safeGet("optimicse_global", {});
@@ -495,6 +528,10 @@ function loadUserData() {
   state.devMode = safeGet(userKey("devMode"), DEVMODES[0]);
   state.calendarMonth = safeGet(userKey("calMonth"), null);
   state.calendarYear = safeGet(userKey("calYear"), null);
+  state.team = normalizeTeam(safeGet(userKey("team"), null));
+  state.roster = normalizeRoster(safeGet(userKey("roster"), []));
+  state.defaultVisibility = safeGet(userKey("defVisibility"), "private");
+  state.sharedSessions = safeGet(userKey("sharedSessions"), []);
 
   // One-time migration: the old sampleData module seeded demo sessions
   // (ids s1..s15) for new users. Purge them so every user only keeps
@@ -518,6 +555,10 @@ function saveUserData() {
   safeSet(userKey("devMode"), state.devMode);
   safeSet(userKey("calMonth"), state.calendarMonth);
   safeSet(userKey("calYear"), state.calendarYear);
+  safeSet(userKey("team"), state.team);
+  safeSet(userKey("roster"), state.roster);
+  safeSet(userKey("defVisibility"), state.defaultVisibility);
+  safeSet(userKey("sharedSessions"), state.sharedSessions);
 
   // Mirror to the sync server (cross-device). Loaded lazily to keep
   // the module graph acyclic. Non-blocking; localStorage is the
@@ -558,6 +599,10 @@ function switchUser(newUser) {
     plans: [],
     drills: { saved: [], completed: [] },
     wellness: [],
+    team: null,
+    roster: [],
+    defaultVisibility: "private",
+    sharedSessions: [],
   };
   if (newUser) {
     loadUserData();

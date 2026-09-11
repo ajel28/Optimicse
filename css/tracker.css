@@ -921,3 +921,227 @@
     box-shadow: var(--shadow-sm);
   }
 }
+
+/* ── Session visibility toggle ───────────────────────── */
+
+.visibility-toggle {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  display: flex;
+  margin-bottom: var(--space-6);
+  padding: 3px;
+}
+
+.vis-btn {
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-full);
+  color: var(--muted);
+  cursor: pointer;
+  flex: 1;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  padding: var(--space-2) var(--space-3);
+  transition: background var(--transition-fast), color var(--transition-fast);
+  white-space: nowrap;
+}
+
+.vis-btn.is-selected {
+  background: var(--purple-2);
+  color: #0c0b13;
+}
+
+.history-visibility {
+  align-items: center;
+  background: var(--purple-overlay);
+  border: 1px solid rgba(168, 85, 247, 0.4);
+  border-radius: var(--radius-full);
+  color: var(--purple-2);
+  display: inline-flex;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  padding: 2px 10px;
+}
+
+/* ── Tabbed tracker sections ────────────────────────── */
+
+.tracker-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.section-tabs {
+  align-items: center;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  gap: 2px;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 3px;
+}
+
+.tab-btn {
+  background: none;
+  border: 0;
+  border-radius: calc(var(--radius-full) - 3px);
+  color: var(--muted);
+  cursor: pointer;
+  font: var(--text-sm) var(--font-sans);
+  font-weight: 600;
+  padding: var(--space-2) var(--space-4);
+  transition: background var(--transition-fast), color var(--transition-fast);
+  white-space: nowrap;
+}
+
+.tab-btn:hover {
+  color: var(--text);
+}
+
+.tab-btn.is-current {
+  background: var(--purple-2);
+  color: #0c0b13;
+}
+
+.tab-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+.tracker-sidebar .section-tabs {
+  align-self: flex-start;
+}
+
+/* ── This-week strip ────────────────────────────────── */
+
+.week-panel-title {
+  font-size: var(--text-2xl);
+  margin: 0 0 var(--space-5);
+}
+
+.week-strip {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.week-strip-day {
+  align-items: center;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  text-align: center;
+}
+
+.week-strip-day.is-today {
+  border-color: var(--purple-2);
+}
+
+.week-strip-day.has-sessions {
+  border-color: rgba(168, 85, 247, 0.4);
+}
+
+.week-strip-day small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+}
+
+.week-strip-day strong {
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+}
+
+.ws-load {
+  background: var(--purple-2);
+  border-radius: var(--radius-full);
+  color: #0c0b13;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  margin-top: calc(var(--space-1) * -1);
+  min-width: 20px;
+  padding: 1px var(--space-2);
+}
+
+.ws-empty {
+  color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.week-strip-day .wellness-dot {
+  margin: 0;
+}
+
+.week-panel-hint {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  margin: var(--space-4) 0 0;
+}
+
+/* ── Advanced metrics (collapsible) ─────────────────── */
+
+.adv-metrics {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  margin: 0 0 var(--space-4);
+}
+
+.adv-metrics summary {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  gap: var(--space-2);
+  justify-content: space-between;
+  list-style: none;
+  padding: var(--space-3) var(--space-4);
+}
+
+.adv-metrics summary::-webkit-details-marker {
+  display: none;
+}
+
+.adv-metrics summary::after {
+  color: var(--muted);
+  content: "+";
+  font-size: var(--text-lg);
+  line-height: 1;
+}
+
+.adv-metrics[open] summary::after {
+  content: "\2212";
+}
+
+.adv-metrics .adv-count {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  margin-left: auto;
+}
+
+.adv-metrics-body {
+  border-top: 1px solid var(--line);
+  padding: var(--space-4);
+}
+
+@media (max-width: 720px) {
+  .week-strip {
+    gap: var(--space-1);
+  }
+
+  .week-strip-day {
+    padding: var(--space-1);
+  }
+}

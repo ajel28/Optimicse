@@ -8,12 +8,13 @@ import { navigate, showToast } from "./router.js";
 import { getState, setState, switchUser, SPORTS, DRILLS } from "./state.js";
 import { debounce, esc, parseDateLocal } from "./utils.js";
 import { validateField, validateForm, clearFormErrors } from "./validation.js";
-import { changeMonth, refreshTrackerDay, refreshTrackerStats, prependHistoryItem, todayStr, setCalendarView, pbBannerHtml } from "./renderers/tracker.js";
+import { changeMonth, refreshTrackerDay, refreshTrackerStats, prependHistoryItem, refreshWeeklyStrip, todayStr, setCalendarView, pbBannerHtml } from "./renderers/tracker.js";
 import { renderHeightInputs, cmToFtIn, ftInToCm } from "./renderers/profile.js";
 import { saveToday } from "./wellness.js";
 import { newPBs } from "./alerts.js";
 import { refreshAiInsights } from "./renderers/insights.js";
-import { planForWeek, activeWeek } from "./renderers/planner.js";
+import { planForWeek, activeWeek, hydrateRosterTiles, rosterTileHtml, playerDetailHtml } from "./renderers/planner.js";
+import { calState, currentCalWeek, addPlannedSession, movePlannedSession, refreshCoachCalPanel } from "./renderers/coachCalendar.js";
 import { isNative, pickPhoto } from "./native.js";
 import { computeLoad } from "./load.js";
 import { toggle as toggleTheme } from "./theme.js";
@@ -208,6 +209,9 @@ export function bindEvents(route) {
     case "profile":
       bindProfileEvents(cleanupFunctions);
       break;
+    case "team":
+      bindTeamEvents(cleanupFunctions);
+      break;
     case "home":
       break;
   }
@@ -224,6 +228,34 @@ function bindTrackerEvents(cleanupFunctions) {
   const exportCsv = document.querySelector("#export-csv");
   const calPrev = document.querySelector("#cal-prev");
   const calNext = document.querySelector("#cal-next");
+
+  // Session visibility toggle (Just me / Me + Team)
+  const visBtns = document.querySelectorAll(".visibility-toggle .vis-btn");
+  if (visBtns.length) {
+    const handleVis = () => {
+      const apply = (value) => {
+        const state = getState();
+        const next = value === "shared" ? "shared" : "private";
+        setState({ ...state, defaultVisibility: next });
+        visBtns.forEach((b) => {
+          const on = b.dataset.vis === next;
+          b.classList.toggle("is-selected", on);
+          b.setAttribute("aria-pressed", String(on));
+        });
+      };
+      const handler = (e) => {
+        const btn = e.target.closest(".vis-btn");
+        if (!btn) return;
+        if (!requireAuth()) return;
+        const value = btn.dataset.vis;
+        apply(value);
+        showToast(value === "shared" ? "Sessions will be shared with your team" : "Sessions stay private");
+      };
+      visBtns.forEach((btn) => btn.addEventListener("click", handler));
+      cleanupFunctions.push(() => visBtns.forEach((btn) => btn.removeEventListener("click", handler)));
+    };
+    handleVis();
+  }
 
   function sessionsForPB() {
     const s = getState();
@@ -404,6 +436,7 @@ function bindTrackerEvents(cleanupFunctions) {
         accelerations: parseFloat(formData.get("accelerations")) || 0,
         decelerations: parseFloat(formData.get("decelerations")) || 0,
         notes: formData.get("notes") || "",
+        visibility: state.defaultVisibility || "private",
       };
       session.load = computeLoad(session);
 
@@ -420,6 +453,7 @@ function bindTrackerEvents(cleanupFunctions) {
       refreshTrackerDay(session.date);
       refreshTrackerStats();
       prependHistoryItem(session);
+      refreshWeeklyStrip();
 
       // Celebrate any personal records this session just broke
       const broke = newPBs(session, previousSessions);
@@ -496,6 +530,45 @@ function bindTrackerEvents(cleanupFunctions) {
 
     exportCsv.addEventListener("click", handleExport);
     cleanupFunctions.push(() => exportCsv.removeEventListener("click", handleExport));
+  }
+
+  // Tabbed sections (Calendar/History, Log session/This week)
+  const tabBtns = document.querySelectorAll(".tab-btn[data-tab-group]");
+  tabBtns.forEach((btn) => {
+    const handleTab = () => {
+      const group = btn.dataset.tabGroup;
+      tabBtns.forEach((b) => {
+        if (b.dataset.tabGroup === group) b.classList.remove("is-current");
+      });
+      document.querySelectorAll(`[data-tab-panel="${group}"]`).forEach((p) => { p.hidden = true; });
+      const panel = document.querySelector(`#${btn.dataset.tabTarget}`);
+      if (panel) panel.hidden = false;
+      btn.classList.add("is-current");
+    };
+    btn.addEventListener("click", handleTab);
+    cleanupFunctions.push(() => btn.removeEventListener("click", handleTab));
+  });
+
+  // Advanced metrics: live "n filled" counter
+  const advDetails = document.querySelector("#adv-metrics");
+  if (advDetails) {
+    const countFilled = () => {
+      const filled = sessionForm
+        ? [...sessionForm.querySelectorAll("#adv-metrics input[type='number']")].filter((i) => Number(i.value) > 0).length
+        : 0;
+      const out = advDetails.querySelector("#adv-count");
+      if (out) out.textContent = `${filled} filled`;
+    };
+    const advInputs = advDetails.querySelectorAll("input[type='number']");
+    advInputs.forEach((i) => {
+      const handleAdvInput = () => {
+        countFilled();
+        advDetails.open = true;
+      };
+      i.addEventListener("input", handleAdvInput);
+      cleanupFunctions.push(() => i.removeEventListener("input", handleAdvInput));
+    });
+    countFilled();
   }
 }
 
@@ -716,6 +789,180 @@ function bindPlannerEvents(cleanupFunctions) {
   const dayCells = document.querySelectorAll(".day-cell");
   const savePlanButton = document.querySelector("#save-plan");
 
+  // Roster tiles: hydrate skeletons on load, click-through + refresh
+  if (document.querySelector("#roster-tiles")) {
+    hydrateRosterTiles().then(() => {
+      refreshCoachCalPanel(planForWeek(activeWeek()));
+    }).catch(() => {
+      const panel = document.querySelector("#coach-cal-panel");
+      if (panel) panel.classList.remove("coach-cal-loading");
+    });
+
+    const refreshBtn = document.querySelector("#roster-refresh");
+    if (refreshBtn) {
+      const handleRefresh = () => {
+        refreshBtn.disabled = true;
+        hydrateRosterTiles().finally(() => { refreshBtn.disabled = false; });
+      };
+      refreshBtn.addEventListener("click", handleRefresh);
+      cleanupFunctions.push(() => refreshBtn.removeEventListener("click", handleRefresh));
+    }
+
+    const handleTileClick = (e) => {
+      const tile = e.target.closest(".roster-tile");
+      if (!tile) return;
+      const state = getState();
+      const member = (state.roster || []).find((m) => m.sub === tile.dataset.playerSub);
+      if (!member) return;
+      const playerSessions = (state.sharedSessions || []).filter((s) => s.playerSub === member.sub);
+      const detail = document.querySelector("#player-detail");
+      if (detail) {
+        detail.innerHTML = playerDetailHtml(member, playerSessions);
+        detail.hidden = false;
+      }
+    };
+    document.querySelector("#roster-tiles")?.addEventListener("click", handleTileClick);
+    cleanupFunctions.push(() => document.querySelector("#roster-tiles")?.removeEventListener("click", handleTileClick));
+
+    const handleDetailClose = (e) => {
+      if (e.target.closest("#player-detail-close")) {
+        const detail = document.querySelector("#player-detail");
+        if (detail) detail.hidden = true;
+      }
+    };
+    document.querySelector("#player-detail")?.addEventListener("click", handleDetailClose);
+    cleanupFunctions.push(() => document.querySelector("#player-detail")?.removeEventListener("click", handleDetailClose));
+  }
+
+  // Coach planning calendar: week nav, scope, add, drag-and-drop
+  const calPanel = document.querySelector("#coach-cal-panel");
+  if (calPanel) {
+    const rerenderPlanner = () => {
+      const appEl = document.querySelector("#app");
+      const y = appEl ? appEl.scrollTop : 0;
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+      requestAnimationFrame(() => { if (appEl) appEl.scrollTop = y; });
+    };
+
+    let dragDay = null;
+    const persistPlan = (plan) => {
+      setState({ ...getState(), plans: upsertPlan(plan) });
+    };
+
+    const handleCalClick = (e) => {
+      // Week navigation
+      const nav = e.target.closest("[data-cal-nav]");
+      if (nav) {
+        if (!requireAuth()) return;
+        const plan = planForWeek(activeWeek());
+        const next = Math.max(1, Math.min(4, currentCalWeek(plan) + Number(nav.dataset.calNav)));
+        plan.activeWeek = next;
+        plan.updatedAt = new Date().toISOString();
+        persistPlan(plan);
+        showToast(`Viewing week ${next}`);
+        rerenderPlanner();
+        return;
+      }
+      // Add a planned session to an empty cell
+      const add = e.target.closest(".coach-cal-add");
+      if (add) {
+        if (!requireAuth()) return;
+        const plan = planForWeek(activeWeek());
+        const res = addPlannedSession(plan, add.dataset.day, "moderate");
+        if (res) {
+          plan.updatedAt = new Date().toISOString();
+          persistPlan(plan);
+          showToast("Session planned");
+          rerenderPlanner();
+        }
+        return;
+      }
+      // Scope toggle
+      const scope = e.target.closest(".cc-scope-btn");
+      if (scope) {
+        calState.scope = scope.dataset.scope;
+        calState.player = "";
+        rerenderPlanner();
+        return;
+      }
+      // Dragging a plan card clears its drop state
+      if (e.target.closest(".coach-cal-card")) {
+        calPanel.querySelectorAll(".coach-cal-slot.is-over").forEach((s) => s.classList.remove("is-over"));
+      }
+    };
+    calPanel.addEventListener("click", handleCalClick);
+
+    const handleCalChange = (e) => {
+      if (e.target && e.target.id === "coach-cal-player") {
+        calState.player = e.target.value;
+        rerenderPlanner();
+      }
+    };
+    calPanel.addEventListener("change", handleCalChange);
+
+    const handleDragStart = (e) => {
+      const card = e.target.closest(".coach-cal-card");
+      if (!card) return;
+      dragDay = card.dataset.day;
+      e.dataTransfer.setData("text/plain", dragDay);
+      e.dataTransfer.effectAllowed = "move";
+      card.classList.add("is-dragging");
+    };
+    calPanel.addEventListener("dragstart", handleDragStart);
+
+    const handleDragOver = (e) => {
+      const slot = e.target.closest(".coach-cal-slot");
+      if (!slot || !dragDay) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      slot.classList.add("is-over");
+    };
+    calPanel.addEventListener("dragover", handleDragOver);
+
+    const handleDragLeave = (e) => {
+      const slot = e.target.closest(".coach-cal-slot");
+      if (slot) slot.classList.remove("is-over");
+    };
+    calPanel.addEventListener("dragleave", handleDragLeave);
+
+    const handleDrop = (e) => {
+      calPanel.querySelectorAll(".coach-cal-slot.is-over").forEach((s) => s.classList.remove("is-over"));
+      const slot = e.target.closest(".coach-cal-slot");
+      if (!slot || !dragDay) return;
+      e.preventDefault();
+      if (slot.dataset.day === dragDay) return;
+      if (!requireAuth()) return;
+      const plan = planForWeek(activeWeek());
+      const res = movePlannedSession(plan, dragDay, slot.dataset.day);
+      if (res && !res.conflict) {
+        plan.updatedAt = new Date().toISOString();
+        persistPlan(plan);
+        showToast("Session moved");
+        rerenderPlanner();
+      } else if (res && res.conflict) {
+        showToast("That day already has a planned session");
+      }
+    };
+    calPanel.addEventListener("drop", handleDrop);
+
+    const handleDragEnd = (e) => {
+      const card = e.target.closest(".coach-cal-card");
+      if (card) card.classList.remove("is-dragging");
+      dragDay = null;
+    };
+    calPanel.addEventListener("dragend", handleDragEnd);
+
+    cleanupFunctions.push(() => {
+      calPanel.removeEventListener("click", handleCalClick);
+      calPanel.removeEventListener("change", handleCalChange);
+      calPanel.removeEventListener("dragstart", handleDragStart);
+      calPanel.removeEventListener("dragover", handleDragOver);
+      calPanel.removeEventListener("dragleave", handleDragLeave);
+      calPanel.removeEventListener("drop", handleDrop);
+      calPanel.removeEventListener("dragend", handleDragEnd);
+    });
+  }
+
   // Week tab switching → persist active week, re-render that week
   weekTabs.forEach((tab) => {
     const handleTabClick = () => {
@@ -769,6 +1016,12 @@ function bindPlannerEvents(cleanupFunctions) {
       if (status) {
         const count = nextState.length;
         status.textContent = `${count} day${count === 1 ? "" : "s"} planned this week`;
+      }
+      if (active) {
+        cell.classList.remove("is-popping");
+        void cell.offsetWidth;
+        cell.classList.add("is-popping");
+        setTimeout(() => cell.classList.remove("is-popping"), 300);
       }
       showToast(active ? `${day} planned ${LABEL[active.intensity].toLowerCase()}` : `${day} removed from plan`);
     };
@@ -1293,5 +1546,254 @@ function bindProfileEvents(cleanupFunctions) {
 
     profileForm.addEventListener("submit", handleSave);
     cleanupFunctions.push(() => profileForm.removeEventListener("submit", handleSave));
+  }
+
+  // Team: join from the profile
+  const profileJoinForm = document.querySelector("#profile-join-form");
+  const profileTeamMessage = document.querySelector("#profile-team-message");
+  if (profileJoinForm) {
+    const joinCodeInput = profileJoinForm.querySelector("#profile-join-code");
+    setupJoinCodeInput(joinCodeInput, cleanupFunctions);
+
+    const handleProfileJoin = async (e) => {
+      e.preventDefault();
+      if (!requireAuth()) return;
+      const code = joinCodeInput.value.trim();
+      if (!validateJoinCode(code)) {
+        if (profileTeamMessage) {
+          profileTeamMessage.textContent = "Codes are 6 letters or numbers";
+          profileTeamMessage.className = "form-message error";
+        }
+        return;
+      }
+      const btn = profileJoinForm.querySelector("#profile-join-btn");
+      if (btn) btn.disabled = true;
+      try {
+        const { joinTeam } = await import("./team.js");
+        await joinTeam(getState(), code);
+        if (profileTeamMessage) {
+          profileTeamMessage.textContent = "";
+          profileTeamMessage.className = "form-message";
+        }
+        showToast("You joined the team");
+        navigate("team");
+      } catch (err) {
+        if (profileTeamMessage) {
+          profileTeamMessage.textContent = err.message || "Couldn't join team";
+          profileTeamMessage.className = "form-message error";
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    };
+    profileJoinForm.addEventListener("submit", handleProfileJoin);
+    cleanupFunctions.push(() => profileJoinForm.removeEventListener("submit", handleProfileJoin));
+  }
+
+  // Team: leave from the profile
+  const profileLeaveBtn = document.querySelector("#profile-leave-team");
+  if (profileLeaveBtn) {
+    const handleProfileLeave = async () => {
+      if (!requireAuth()) return;
+      if (!confirm("Leave this team? Your sessions stay yours, but you'll stop sharing them.")) return;
+      profileLeaveBtn.disabled = true;
+      try {
+        const { leaveTeam } = await import("./team.js");
+        await leaveTeam(getState());
+        showToast("You left the team");
+        navigate("team");
+      } catch (err) {
+        if (profileTeamMessage) {
+          profileTeamMessage.textContent = err.message || "Couldn't leave team";
+          profileTeamMessage.className = "form-message error";
+        }
+        profileLeaveBtn.disabled = false;
+      }
+    };
+    profileLeaveBtn.addEventListener("click", handleProfileLeave);
+    cleanupFunctions.push(() => profileLeaveBtn.removeEventListener("click", handleProfileLeave));
+  }
+}
+
+// ── Team management events ─────────────────────────────────────────
+
+// Uppercase + strip anything that isn't A-Z/0-9 as a code is typed.
+function setupJoinCodeInput(input, cleanupFunctions) {
+  if (!input) return;
+  const handleInput = () => {
+    input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+  };
+  input.addEventListener("input", handleInput);
+  cleanupFunctions.push(() => input.removeEventListener("input", handleInput));
+}
+
+function bindTeamEvents(cleanupFunctions) {
+  // ── Copy join code to clipboard ──
+  const copyBtn = document.querySelector("#team-code-copy");
+  if (copyBtn) {
+    const handleCopy = async () => {
+      const codeEl = document.querySelector("#team-code");
+      const code = codeEl?.dataset.code || "";
+      try {
+        await navigator.clipboard.writeText(code);
+        showToast("Code copied to clipboard");
+      } catch (e) {
+        showToast("Couldn't copy — select it manually");
+      }
+    };
+    copyBtn.addEventListener("click", handleCopy);
+    cleanupFunctions.push(() => copyBtn.removeEventListener("click", handleCopy));
+  }
+
+  // ── Regenerate join code ──
+  const regenBtn = document.querySelector("#team-regenerate");
+  if (regenBtn) {
+    const handleRegen = async () => {
+      if (!requireAuth()) return;
+      regenBtn.disabled = true;
+      try {
+        const { getState } = await import("./state.js");
+        const { regenerateJoinCode } = await import("./team.js");
+        const code = await regenerateJoinCode(getState());
+        const codeEl = document.querySelector("#team-code");
+        if (codeEl) {
+          codeEl.dataset.code = code;
+          const strong = codeEl.querySelector("strong");
+          if (strong) strong.textContent = code;
+        }
+        showToast("New code generated");
+      } catch (err) {
+        showToast(err.message || "Couldn't regenerate code");
+      } finally {
+        regenBtn.disabled = false;
+      }
+    };
+    regenBtn.addEventListener("click", handleRegen);
+    cleanupFunctions.push(() => regenBtn.removeEventListener("click", handleRegen));
+  }
+
+  // ── Remove a player from the roster ──
+  document.querySelectorAll(".roster-remove").forEach((btn) => {
+    const handleRemove = async () => {
+      if (!requireAuth()) return;
+      const row = btn.closest(".roster-row");
+      const sub = row?.dataset.playerSub;
+      if (!sub) return;
+      btn.disabled = true;
+      try {
+        const { getState } = await import("./state.js");
+        const { removePlayer } = await import("./team.js");
+        await removePlayer(getState(), sub);
+        row.classList.add("is-removing");
+        setTimeout(() => row.remove(), 350);
+        showToast("Player removed from roster");
+      } catch (err) {
+        btn.disabled = false;
+        showToast(err.message || "Couldn't remove player");
+      }
+    };
+    btn.addEventListener("click", handleRemove);
+    cleanupFunctions.push(() => btn.removeEventListener("click", handleRemove));
+  });
+
+  // ── Leave team (player) ──
+  const leaveBtn = document.querySelector("#team-leave");
+  if (leaveBtn) {
+    const handleLeave = async () => {
+      if (!requireAuth()) return;
+      if (!confirm("Leave this team? You'll need the code again to rejoin.")) return;
+      leaveBtn.disabled = true;
+      try {
+        const { getState } = await import("./state.js");
+        const { leaveTeam } = await import("./team.js");
+        await leaveTeam(getState());
+        showToast("You left the team");
+        navigate("team");
+      } catch (err) {
+        leaveBtn.disabled = false;
+        showToast(err.message || "Couldn't leave team");
+      }
+    };
+    leaveBtn.addEventListener("click", handleLeave);
+    cleanupFunctions.push(() => leaveBtn.removeEventListener("click", handleLeave));
+  }
+
+  // ── Create team form (coach) ──
+  const createForm = document.querySelector("#create-team-form");
+  if (createForm) {
+    const handleColorPick = (e) => {
+      const swatch = e.target.closest(".team-color-option");
+      if (!swatch) return;
+      createForm.querySelectorAll(".team-color-option").forEach((s) => s.classList.remove("is-selected"));
+      swatch.classList.add("is-selected");
+      const hidden = createForm.querySelector("#team-color-value");
+      if (hidden) hidden.value = swatch.dataset.color;
+    };
+    createForm.addEventListener("click", handleColorPick);
+    cleanupFunctions.push(() => createForm.removeEventListener("click", handleColorPick));
+
+    const handleSubmit = async (e) => {
+      e.preventDefault();
+      if (!requireAuth()) return;
+      if (!validateForm(createForm)) {
+        showToast("Please fix validation errors");
+        return;
+      }
+      const formData = new FormData(createForm);
+      const submitBtn = createForm.querySelector(".form-submit");
+      const msg = createForm.querySelector("#team-form-message");
+      submitBtn.disabled = true;
+      if (msg) { msg.textContent = "Creating your team\u2026"; msg.className = "form-message info"; }
+      try {
+        const { getState } = await import("./state.js");
+        const { createTeam } = await import("./team.js");
+        await createTeam(getState(), {
+          name: formData.get("name"),
+          sport: formData.get("sport") || "Soccer",
+          accentColor: formData.get("color") || "#a855f7",
+        });
+        navigate("team");
+        showToast("Team created — share your join code");
+      } catch (err) {
+        if (msg) { msg.textContent = err.message || "Something went wrong"; msg.className = "form-message error"; }
+      } finally {
+        submitBtn.disabled = false;
+      }
+    };
+    createForm.addEventListener("submit", handleSubmit);
+    cleanupFunctions.push(() => createForm.removeEventListener("submit", handleSubmit));
+  }
+
+  // ── Join team form (player) ──
+  const joinForm = document.querySelector("#join-team-form");
+  if (joinForm) {
+    const codeInput = joinForm.querySelector("#team-code-input");
+    setupJoinCodeInput(codeInput, cleanupFunctions);
+
+    const handleSubmit = async (e) => {
+      e.preventDefault();
+      if (!requireAuth()) return;
+      if (!validateForm(joinForm)) {
+        showToast("Please fix validation errors");
+        return;
+      }
+      const msg = joinForm.querySelector("#team-form-message");
+      const submitBtn = joinForm.querySelector(".form-submit");
+      submitBtn.disabled = true;
+      if (msg) { msg.textContent = "Joining team\u2026"; msg.className = "form-message info"; }
+      try {
+        const { getState } = await import("./state.js");
+        const { joinTeam } = await import("./team.js");
+        const team = await joinTeam(getState(), codeInput.value.trim());
+        navigate("team");
+        showToast(`Joined ${team.name || "the team"}`);
+      } catch (err) {
+        if (msg) { msg.textContent = err.message || "Couldn't join team"; msg.className = "form-message error"; }
+      } finally {
+        submitBtn.disabled = false;
+      }
+    };
+    joinForm.addEventListener("submit", handleSubmit);
+    cleanupFunctions.push(() => joinForm.removeEventListener("submit", handleSubmit));
   }
 }

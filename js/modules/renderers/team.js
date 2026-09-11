@@ -1,128 +1,209 @@
+import { getState } from "../state.js";
+import { esc } from "../utils.js";
 import { layout } from "../router.js";
-import { button, esc } from "../utils.js";
+import { isOnTeam, teamDisplayName } from "../team.js";
 
 /**
- * Team roster — edit names, roles, and blurbs here.
- * Each member: { name, role, blurb, hue } (hue picks the avatar gradient).
+ * Team management page.
+ *
+ * Renders differently per role and state:
+ *  - Coach with team     → dashboard: team identity, join code, roster, leave? (no — coach keeps team; can delete via removing all? we show settings + roster management)
+ *  - Coach without team  → create-team form
+ *  - Player with team    → team info + leave button
+ *  - Player without team → join-by-code form
  */
-const TEAM = [
-  {
-    name: "Amir Jeffries-El",
-    role: "Founder · Lead data analyst",
-    blurb:
-      "Builds the product the way a striker reads a defence — looking for the gap, then attacking it.",
-    hue: 268,
-  },
-  {
-    name: "Ryan Arumemi",
-    role: "Senior developer",
-    blurb:
-      "Architects the platform end to end, turning performance data into something fast, dependable, and honest.",
-    hue: 210,
-  },
-  {
-    name: "Erik Turdiu",
-    role: "Senior developer",
-    blurb:
-      "Builds the systems that carry load, distance and heart-rate data reliably from the vest to the dashboard.",
-    hue: 155,
-  },
-  {
-    name: "Kyle Braithwaite",
-    role: "Lead field tester",
-    blurb:
-      "The boots on the ground — tests every session the way real athletes run it, so the product earns its feedback.",
-    hue: 330,
-  },
-];
 
-const VALUES = [
-  {
-    n: "01",
-    title: "Movement first",
-    body: "Every metric exists to answer one question: what should the athlete do next?",
-  },
-  {
-    n: "02",
-    title: "Load with intent",
-    body: "We design so the work is understood — no mystery volume, just clear intent.",
-  },
-  {
-    n: "03",
-    title: "Built for the bench",
-    body: "A performance workspace for players and coaches, not for the person analysing them.",
-  },
-];
+const ROLE_TITLES = { coach: "Coach", player: "Player" };
 
-function initials(name) {
-  return name
-    .split(" ")
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+function avatarHtml(member, size = "") {
+  const name = member.firstName && member.lastName
+    ? `${member.firstName} ${member.lastName}`
+    : member.username || member.firstName || member.sub || "?";
+  const initial = (name || "?").charAt(0).toUpperCase();
+  const photo = member.photo || "";
+  return photo
+    ? `<img class="team-member-photo ${size}" src="${esc(photo)}" alt="" referrerpolicy="no-referrer">`
+    : `<span class="team-member-avatar ${size}">${esc(initial)}</span>`;
+}
+
+function memberName(member) {
+  if (member.firstName && member.lastName) return `${member.firstName} ${member.lastName}`;
+  if (member.username) return `@${member.username}`;
+  return member.firstName || "Team member";
+}
+
+function coachHeaderHtml(team, roster) {
+  return `
+    <section class="panel team-intro-row">
+      <div class="team-name-block">
+        <span class="team-color-dot" style="background:${esc(team.accentColor)}"></span>
+        <div>
+          <span class="eyebrow">My team</span>
+          <h2>${esc(teamDisplayName(team))}</h2>
+          <p class="team-meta">${esc(team.sport || "Soccer")} &middot; ${roster.length} member${roster.length === 1 ? "" : "s"}</p>
+        </div>
+      </div>
+      <div class="team-code-block">
+        <span class="eyebrow">Team join code</span>
+        <div class="team-code-display" id="team-code" data-code="${esc(team.joinCode || "")}">
+          <strong>${esc(team.joinCode || "------")}</strong>
+          <button class="icon-button team-code-copy" id="team-code-copy" type="button" aria-label="Copy join code">&#10697;</button>
+        </div>
+        <button class="button button--ghost button--sm" id="team-regenerate" type="button">New code</button>
+        <p class="field-hint">Share this code so players can join your team.</p>
+      </div>
+    </section>`;
+}
+
+function coachRosterHtml(roster) {
+  if (!roster.length) {
+    return `
+      <section class="panel">
+        <span class="eyebrow">Roster</span>
+        <div class="team-empty">
+          <h3>Your roster is waiting</h3>
+          <p>Share your team code above — players enter it on their Team page (or Profile) to join. Their shared sessions will show up in your Planner.</p>
+        </div>
+      </section>`;
+  }
+  return `
+    <section class="panel">
+      <div class="panel-heading">
+        <div><span class="eyebrow">Roster</span><h2>${roster.length} member${roster.length === 1 ? "" : "s"}</h2></div>
+      </div>
+      <div class="roster-list">
+        ${roster
+          .map((m) => {
+            const isCoach = m.position === "Coach";
+            return `<div class="roster-row" data-player-sub="${esc(m.sub)}">
+            ${avatarHtml(m)}
+            <div class="roster-row-name">
+              <strong>${esc(memberName(m))}</strong>
+              <span>${isCoach ? "Coach" : esc(m.position || "Player")}</span>
+            </div>
+            <span class="badge">${isCoach ? "Coach" : "Player"}</span>
+            ${!isCoach ? `<button class="icon-button roster-remove" type="button" aria-label="Remove ${esc(memberName(m))}">&times;</button>` : ""}
+          </div>`;
+          })
+          .join("")}
+      </div>
+    </section>`;
+}
+
+function playerHeaderHtml(team) {
+  return `
+    <section class="panel team-intro-row">
+      <div class="team-name-block">
+        <span class="team-color-dot" style="background:${esc(team.accentColor)}"></span>
+        <div>
+          <span class="eyebrow">My team</span>
+          <h2>${esc(teamDisplayName(team))}</h2>
+          <p class="team-meta">${esc(team.sport || "Soccer")} &middot; led by your coach</p>
+        </div>
+      </div>
+      <button class="button button--secondary button--sm" id="team-leave" type="button">Leave team</button>
+    </section>`;
+}
+
+function createTeamHtml() {
+  return layout(
+    "You don't have a team yet",
+    "03 / Team workspace",
+    `<section class="panel team-form-panel">
+      <span class="eyebrow">Set up your team</span>
+      <h2>Create a team</h2>
+      <p class="team-p">Players join with a shareable 6-character code. You stay in full control of the roster.</p>
+      <form id="create-team-form" class="team-form" novalidate>
+        <div class="form-field">
+          <label class="field-label" for="team-name">Team name</label>
+          <input class="field-input" id="team-name" name="name" type="text" placeholder="Northbridge FC" maxlength="40" data-validate="required" required>
+        </div>
+        <div class="team-form-grid">
+          <div class="form-field">
+            <label class="field-label" for="team-sport">Sport</label>
+            <select class="field-input" id="team-sport" name="sport">
+              <option>Soccer</option>
+              <option>Basketball</option>
+              <option>Football</option>
+              <option>Track</option>
+              <option>Swimming</option>
+              <option>Tennis</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="field-label" for="team-color">Accent color</label>
+            <div class="team-color-row">
+              ${["#a855f7", "#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#06b6d4"].map(
+                (c) => `<button type="button" class="team-color-option${c === "#a855f7" ? " is-selected" : ""}" data-color="${c}" style="background:${c}" aria-label="Pick ${c}"></button>`
+              ).join("")}
+            </div>
+            <input type="hidden" id="team-color-value" value="#a855f7">
+          </div>
+        </div>
+        <button class="button button--primary form-submit" type="submit">Create team <span>&rarr;</span></button>
+        <div class="form-message" id="team-form-message" role="status"></div>
+      </form>
+    </section>`
+  );
+}
+
+function joinTeamHtml() {
+  return layout(
+    "You're not on a team yet",
+    "03 / Team workspace",
+    `<section class="panel team-form-panel">
+      <span class="eyebrow">Join your team</span>
+      <h2>Have a team code?</h2>
+      <p class="team-p">Ask your coach for the 6-character code and enter it below. Your shared sessions will be visible to them.</p>
+      <form id="join-team-form" class="team-form" novalidate>
+        <div class="form-field">
+          <label class="field-label" for="team-code-input">Team code</label>
+          <input class="field-input team-code-input" id="team-code-input" name="code" type="text" placeholder="ABC123" maxlength="6" autocomplete="off" spellcheck="false" autocorrect="off" data-validate="required,joincode" required>
+          <span class="field-hint" id="team-code-hint" role="status">6 characters &mdash; no spaces</span>
+        </div>
+        <button class="button button--primary form-submit" type="submit">Join team <span>&rarr;</span></button>
+        <div class="form-message" id="team-form-message" role="status"></div>
+      </form>
+    </section>`
+  );
 }
 
 export function renderTeam() {
+  const state = getState();
+
+  if (state.user && state.user.role === "coach" && isOnTeam(state)) {
+    return layout(
+      "Team",
+      "03 / Team workspace",
+      `${coachHeaderHtml(state.team, state.roster)}
+       ${coachRosterHtml(state.roster)}`
+    );
+  }
+
+  if (state.user && isOnTeam(state)) {
+    return layout(
+      "Team",
+      "03 / Team workspace",
+      playerHeaderHtml(state.team)
+    );
+  }
+
+  if (state.user && state.user.role === "coach") {
+    return createTeamHtml();
+  }
+
+  if (state.user) {
+    return joinTeamHtml();
+  }
+
   return layout(
-    "The people behind<br>the platform.",
-    "About / OptimiCSe team",
-    `
-    <section class="team-intro panel">
-      <div>
-        <span class="eyebrow">Why OptimiCSe exists</span>
-        <p class="team-mission">
-          OptimiCSe began with a simple frustration: training data that piles up
-          but never shows the next move. We built one focused workspace where
-          a session earns its meaning, a week gets a purpose, and the next rep
-          has a reason.
-        </p>
-      </div>
-      <div class="team-stak">
-        <div><strong>1</strong><span>simple idea</span></div>
-        <div><strong>~001</strong><span>build iteration</span></div>
-        <div><strong>∞</strong><span>intent</span></div>
-      </div>
-    </section>
-
-    <section class="team-values">
-      ${VALUES.map(
-        (v) => `
-        <article class="team-value">
-          <span>${v.n}</span>
-          <h3>${esc(v.title)}</h3>
-          <p>${esc(v.body)}</p>
-        </article>`
-      ).join("")}
-    </section>
-
-    <section class="team-section">
-      <div class="team-section-head">
-        <span class="eyebrow">The roster</span>
-        <h2>The OptimiCSe team</h2>
-      </div>
-      <div class="team-grid">
-        ${TEAM.map(
-          (m) => `
-          <article class="team-card">
-            <div class="team-avatar" style="--avatar-hue: ${m.hue}">${initials(m.name)}</div>
-            <div class="team-card-body">
-              <span class="team-role">${esc(m.role)}</span>
-              <h3>${esc(m.name)}</h3>
-              <p>${esc(m.blurb)}</p>
-            </div>
-          </article>`
-        ).join("")}
-      </div>
-    </section>
-
-    <section class="team-cta panel">
-      <div>
-        <span class="eyebrow">Join the bench</span>
-        <h2>Train with intent.</h2>
-        <p>Get started with your own performance workspace, free while in beta.</p>
-      </div>
-      ${button("Get started", "auth")}
+    "Team",
+    "03 / Team workspace",
+    `<section class="panel team-form-panel">
+      <span class="eyebrow">Team workspace</span>
+      <h2>Log in to join a team.</h2>
+      <p class="team-p">Players join with a team code; coaches create a team and share their code.</p>
+      <a class="button button--primary" href="#/auth">Log in / Sign up <span>&rarr;</span></a>
     </section>`
   );
 }

@@ -1,6 +1,7 @@
 import { getState, setState, SPORTS } from "../state.js";
 import { esc } from "../utils.js";
 import { layout } from "../router.js";
+import { isOnTeam, teamDisplayName, validateJoinCode } from "../team.js";
 
 function getInitial(name, email) {
   const n = name || email?.split("@")[0] || "";
@@ -56,6 +57,72 @@ function profileField(name, label, type, value, extra = "") {
     <label class="field-label" for="pf-${name}">${esc(label)}</label>
     <input class="field-input" id="pf-${name}" name="${name}" type="${type}" value="${esc(value || "")}" ${extra}>
   </div>`;
+}
+
+export function profileTeamSectionHtml() {
+  const state = getState();
+  const user = state.user;
+  if (!user) return "";
+
+  const onTeam = isOnTeam(state);
+  const team = state.team;
+
+  if (user.role === "coach") {
+    if (onTeam) {
+      const memberCount = (state.roster || []).length;
+      return `
+        <section class="panel profile-team-section">
+          <div class="profile-team-head">
+            <div>
+              <span class="eyebrow">Team</span>
+              <h2>${esc(teamDisplayName(team))}</h2>
+            </div>
+            <span class="badge">${memberCount} member${memberCount === 1 ? "" : "s"}</span>
+          </div>
+          <p class="profile-team-hint">Manage your roster and join code from the team dashboard.</p>
+          <a class="button button--ghost" href="#/team">Open team dashboard <span>&rarr;</span></a>
+        </section>`;
+    }
+    return `
+      <section class="panel profile-team-section">
+        <span class="eyebrow">Team</span>
+        <h2>No team yet</h2>
+        <p class="profile-team-hint">Create a team and share its join code with your players.</p>
+        <a class="button button--ghost" href="#/team">Create a team <span>&rarr;</span></a>
+      </section>`;
+  }
+
+  if (onTeam) {
+    return `
+      <section class="panel profile-team-section">
+        <div class="profile-team-head">
+          <div>
+            <span class="eyebrow">Team</span>
+            <h2>${esc(teamDisplayName(team))}</h2>
+          </div>
+          <span class="badge">Joined</span>
+        </div>
+        <p class="profile-team-code">Join code <strong>${esc(team.joinCode || "---")}</strong></p>
+        <p class="profile-team-hint">Your shared sessions appear on your coach's planning calendar.</p>
+        <button class="button button--danger" id="profile-leave-team" type="button">Leave team</button>
+        <div class="form-message" id="profile-team-message" role="status"></div>
+      </section>`;
+  }
+
+  return `
+    <section class="panel profile-team-section">
+      <span class="eyebrow">Team</span>
+      <h2>Join a team</h2>
+      <p class="profile-team-hint">Enter the 6-character code from your coach to link your sessions to the team.</p>
+      <form id="profile-join-form" class="profile-join-form" novalidate>
+        <div class="form-field">
+          <label class="field-label" for="profile-join-code">Team code</label>
+          <input class="join-code-input" id="profile-join-code" name="code" inputmode="text" maxlength="6" autocomplete="off" spellcheck="false" placeholder="ABC123" data-validate="joincode">
+        </div>
+        <button class="button button--primary" id="profile-join-btn" type="submit">Join team <span>&rarr;</span></button>
+      </form>
+      <div class="form-message" id="profile-team-message" role="status"></div>
+    </section>`;
 }
 
 export function renderProfile() {
@@ -178,6 +245,7 @@ export function renderProfile() {
           </div>
         </form>
       </div>
+      ${profileTeamSectionHtml()}
     </div>`
   );
 }

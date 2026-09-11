@@ -32,6 +32,10 @@ const VALIDATION_RULES = {
     validate: (value) => !value || /^[a-zA-Z0-9._-]{3,20}$/.test(value),
     message: "3\u201320 letters, numbers, dots, dashes or underscores",
   },
+  joincode: {
+    validate: (value) => !value || /^[A-Za-z0-9]{6}$/.test(value),
+    message: "Must be a 6-character code",
+  },
 };
 
 export function validateField(input, rules = []) {

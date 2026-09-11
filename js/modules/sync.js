@@ -40,6 +40,10 @@ export async function buildSnapshot() {
     selectedSport: s.selectedSport ?? null,
     calendarMonth: s.calendarMonth ?? null,
     calendarYear: s.calendarYear ?? null,
+    team: s.team ?? null,
+    roster: s.roster ?? [],
+    defaultVisibility: s.defaultVisibility ?? "private",
+    sharedSessions: s.sharedSessions ?? [],
   };
 }
 
