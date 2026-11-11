@@ -20,21 +20,21 @@ for(const initialHash of ['', '#/tracker', '#/team', '#/about', '#/profile']) {
     }};
     const window={history,location,addEventListener:(type,fn)=>listeners.set(type,fn)};
     vm.runInNewContext(source,{
-      window,location,navigator:{},document:{getElementById:()=>null},
+      window,location,navigator:{},document:{getElementById:()=>null,querySelector:()=>null},
       loadState(){},initSyncFeedback(){},initTheme(){},initNavigationMotion(){},
       initAuth:()=>authReady,route:()=>rendered.push(location.hash),
     });
     assert.equal(location.hash,'#/');
     assert.equal(location.search,'?qaRole=coach');
     assert.equal(history.state.retained,true);
-    assert.deepEqual(rendered,[],'wait for authentication before routing');
-    assert.equal(listeners.has('hashchange'),false);
+    assert.deepEqual(rendered,['#/'],'Home renders even while authentication is unresolved');
+    assert.equal(listeners.has('hashchange'),true);
     finishAuth();
     await new Promise(resolve=>setImmediate(resolve));
-    assert.deepEqual(rendered,['#/']);
+    assert.deepEqual(rendered,['#/','#/']);
     location.hash='#/team';
     listeners.get('hashchange')();
-    assert.deepEqual(rendered,['#/','#/team'],'in-app and history navigation stay available');
+    assert.deepEqual(rendered,['#/','#/','#/team'],'in-app and history navigation stay available');
   });
 }
 
@@ -43,11 +43,26 @@ test('launch normalization preserves sign-in callback parameters for Auth0',asyn
   let receivedSearch;
   const window={history:{state:null,replaceState(state,title,url){location.hash=new URL(url,'https://app.example.test').hash;}},addEventListener(){}};
   vm.runInNewContext(source,{
-    window,location,navigator:{},document:{getElementById:()=>null},
+    window,location,navigator:{},document:{getElementById:()=>null,querySelector:()=>null},
     loadState(){},initSyncFeedback(){},initTheme(){},initNavigationMotion(){},route(){},
     async initAuth(){receivedSearch=location.search;},
   });
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(receivedSearch,'?code=callback-code&state=callback-state');
   assert.equal(location.hash,'#/');
+});
+
+test('failed sign-in initialization leaves Home and navigation usable',async()=>{
+  const location={pathname:'/',search:'',hash:'',port:'4173',protocol:'http:'};
+  const listeners=new Map(),rendered=[];
+  const window={history:{state:null,replaceState(state,title,url){location.hash=new URL(url,'https://app.example.test').hash;}},addEventListener:(type,fn)=>listeners.set(type,fn)};
+  vm.runInNewContext(source,{
+    window,location,navigator:{},document:{getElementById:()=>null,querySelector:()=>null},console:{warn(){}},
+    loadState(){},initSyncFeedback(){},initTheme(){},initNavigationMotion(){},route:()=>rendered.push(location.hash),
+    async initAuth(){throw new Error('Session check failed');},
+  });
+  assert.deepEqual(rendered,['#/']);
+  await new Promise(resolve=>setImmediate(resolve));
+  location.hash='#/about';listeners.get('hashchange')();
+  assert.equal(rendered.at(-1),'#/about');
 });

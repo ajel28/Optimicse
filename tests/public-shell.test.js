@@ -4,6 +4,18 @@ import fs from 'node:fs/promises';
 import vm from 'node:vm';
 import path from 'node:path';
 
+test('a new public shell activates only after its offline assets finish caching',async()=>{
+  const handlers={};let finishCaching,installed,activated=false;
+  const cached=new Promise(resolve=>{finishCaching=resolve;});
+  const scope={OPTIMICSE_SHELL:['/index.html'],addEventListener:(type,handler)=>{handlers[type]=handler;},skipWaiting:async()=>{activated=true;}};
+  vm.runInNewContext(await fs.readFile('sw.js','utf8'),{self:scope,importScripts(){},caches:{open:async()=>({addAll:()=>cached})},Set});
+  handlers.install({waitUntil:promise=>{installed=promise;}});
+  await Promise.resolve();
+  assert.equal(activated,false);
+  finishCaching();await installed;
+  assert.equal(activated,true);
+});
+
 test('offline worker caches public modules but never API, auth callbacks or authenticated requests',async()=>{
   const handlers={};const assets=['/index.html','/styles.css','/js/modules/auth0.js','/assets/vendor/auth0-spa-js.js'];
   const cached={cached:true};

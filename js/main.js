@@ -13,9 +13,17 @@ async function main() {
   initSyncFeedback();
   initTheme();
   initNavigationMotion();
-  await initAuth();
   window.addEventListener("hashchange", route);
+  // Public content must not wait for Auth0's network/session checks.
   route();
+  try {
+    await initAuth();
+  } catch (error) {
+    console.warn("Sign-in initialization is unavailable:", error);
+  }
+  // Refresh account navigation once the session is known. Avoid replacing an
+  // in-progress form if someone already moved on while sign-in was loading.
+  if (!document.querySelector("#app form") || document.querySelector("#app .guard")) route();
 }
 
 main();

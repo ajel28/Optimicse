@@ -2,7 +2,7 @@
 importScripts('/js/precache.js');
 const CACHE=`optimicse-shell-${self.OPTIMICSE_SHELL_VERSION||'initial'}`;
 const STATIC=new Set(self.OPTIMICSE_SHELL||['/','/index.html','/styles.css']);
-self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll([...STATIC])));});
+self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll([...STATIC])).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('optimicse-shell-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',event=>{
  const request=event.request,url=new URL(request.url);
