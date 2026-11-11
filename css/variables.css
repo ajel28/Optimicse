@@ -92,3 +92,20 @@
  --body-atmosphere:radial-gradient(ellipse at 80% 0%,#b18ad51a,transparent 50%);--page-atmosphere:radial-gradient(ellipse at 0% 0%,#b18ad51a,transparent 70%);
  --panel-atmosphere:linear-gradient(135deg,#b18ad509,transparent 70%);--shadow-soft:0 20px 70px #3520440c;
 }
+
+/* Full-bleed matchday photo flows into a dark editorial section. */
+:root{
+ --landing-dark:#0c0912;--landing-muted:#c4b9d0;--landing-line:#b99ae82e;
+ --matchday-stage-height:calc(100svh - 88px);--matchday-stage-min:820px;--matchday-stage-max:1100px;
+ --matchday-photo-left:40%;--matchday-photo-width:60%;--matchday-photo-position:50% 35%;
+ --matchday-photo-mask:linear-gradient(90deg,transparent,#000 35%,#000);
+ --matchday-shade:linear-gradient(0deg,#0c0912 0%,#0c0912f2 8%,#0c091280 23%,transparent 43%),linear-gradient(90deg,#0c0912 0%,#0c0912dd 23%,#0c091244 46%,transparent 66%);
+ --matchday-bg:radial-gradient(ellipse at 65% 35%,#29173355,transparent 65%);
+ --matchday-phone-height:940px;--matchday-phone-photo-height:760px;--matchday-phone-photo-top:100px;
+ --matchday-phone-mask:linear-gradient(0deg,transparent,#000 22%,#000 85%,transparent);
+ --matchday-phone-shade:linear-gradient(0deg,#0c0912 0%,#0c0912ed 12%,transparent 40%),linear-gradient(180deg,#0c0912cc,transparent 30%);
+ --matchday-tablet-height:1100px;--matchday-tablet-photo-height:880px;--matchday-tablet-photo-top:90px;
+ --matchday-copy-bottom:160px;--matchday-story-gap:48px;
+}
+
+:root{--journal-offset:160px;--journal-title:clamp(42px,5.7vw,82px);--journal-mask:linear-gradient(0deg,transparent,#000 9%,#000 98%,transparent);--journal-gap:clamp(24px,5vw,80px);}
