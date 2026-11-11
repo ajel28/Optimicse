@@ -1,3 +1,4 @@
+import { initNavigationMotion } from "./modules/navigationMotion.js";
 import { initSyncFeedback } from "./modules/syncFeedback.js";
 import { loadState } from "./modules/state.js";
 import { route } from "./modules/router.js";
@@ -8,6 +9,7 @@ async function main() {
   loadState();
   initSyncFeedback();
   initTheme();
+  initNavigationMotion();
   await initAuth();
   route();
 }

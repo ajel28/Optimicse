@@ -14,3 +14,10 @@
 /* Keep compact form children on one vertical flow on phones; tablet grid can still opt in. */
 .data-form{display:flex;flex-direction:column;min-width:0;width:100%}.data-form>*{min-width:0;max-width:100%}.data-form .form-row{width:100%}.data-form .form-submit,.data-form .form-message{width:100%;overflow-wrap:anywhere}.join-code-input{border:var(--border-width) solid var(--border-strong);background:var(--bg-sunken);color:var(--text-primary);padding:var(--space-3) var(--space-4)}
 @media(min-width:641px) and (max-width:1023px){.data-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Keep desktop proportions familiar, with spacious touch-friendly phone forms. */
+.log-panel{border-top:var(--nav-marker-height) solid var(--primary)}
+@media(max-width:640px){
+ .data-form .field-input,.custom-focus-form input,.meal-add-num{font-size:var(--type-body)}
+ .page,.panel,.tracker-main,.tracker-sidebar,.dev-layout,.development-hero{min-width:0}
+}

@@ -4,6 +4,7 @@
  * to prevent memory leaks and duplicate listener issues
  */
 
+import { setAccountDropdown } from "./navigationMotion.js";
 import { icon, openDialog, bindUI, confirmDialog } from "./ui.js";
 import { request } from "./api.js";
 import { cropPhoto } from "./photoCrop.js";
@@ -119,7 +120,7 @@ export function bindEvents(route) {
     };
 
     const handleNavClick = (e) => {
-      if (e.target.tagName === "A") {
+      if (e.target.closest("a")) {
         mainNav.classList.remove("is-open");
         menuButton.setAttribute("aria-expanded", "false");
       }
@@ -152,30 +153,28 @@ export function bindEvents(route) {
   if (navAvatar && navDropdown) {
     const toggleDropdown = (e) => {
       e.stopPropagation();
-      const isOpen = !navDropdown.hidden;
-      navDropdown.hidden = isOpen;
-      navAvatar.setAttribute("aria-expanded", String(!isOpen));
+      setAccountDropdown(navDropdown, navAvatar, navAvatar.getAttribute("aria-expanded") !== "true");
     };
 
     const closeDropdown = () => {
-      navDropdown.hidden = true;
-      navAvatar.setAttribute("aria-expanded", "false");
+      setAccountDropdown(navDropdown, navAvatar, false);
     };
 
     const handleDropdownKey = (e) => {
-      if (e.key === "Escape" && !navDropdown.hidden) {
-        navDropdown.hidden = true;
-        navAvatar.setAttribute("aria-expanded", "false");
+      if (e.key === "Escape" && navAvatar.getAttribute("aria-expanded") === "true") {
+        setAccountDropdown(navDropdown, navAvatar, false);
         navAvatar.focus();
       }
     };
     navAvatar.addEventListener("click", toggleDropdown);
     document.addEventListener("click", closeDropdown);
-    navDropdown.addEventListener("click", (e) => e.stopPropagation());
+    const handleDropdownClick = (e) => { if (!e.target.closest("a")) e.stopPropagation(); };
+    navDropdown.addEventListener("click", handleDropdownClick);
     document.addEventListener("keydown", handleDropdownKey);
 
     cleanupFunctions.push(() => {
       navAvatar.removeEventListener("click", toggleDropdown);
+      navDropdown.removeEventListener("click", handleDropdownClick);
       document.removeEventListener("click", closeDropdown);
       document.removeEventListener("keydown", handleDropdownKey);
     });

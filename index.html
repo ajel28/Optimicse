@@ -4,24 +4,22 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="OPTIMICSE sports performance workspace for players and coaches.">
-  <meta name="theme-color" content="#151319">
+  <meta name="theme-color" content="#101010">
   <meta property="og:title" content="OPTIMICSE | Sports performance">
   <meta property="og:description" content="Track sessions, plan training, and develop with one focused sports performance workspace.">
   <meta property="og:type" content="website">
   <title>OPTIMICSE | Sports performance</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600&display=swap" rel="stylesheet">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="app-shell">
     <a class="skip-link" href="#/" id="skip-link">Skip to content</a>
-    <header class="topbar">
+    <button class="nav-reveal" id="nav-reveal" type="button" aria-controls="workspace-header" aria-label="Show navigation">Navigation</button>
+    <header class="topbar" id="workspace-header">
       <a class="brand" href="#/" aria-label="OPTIMICSE home"><img class="brand-img" src="assets/optimicse-logo.webp" alt="OptimiCSe" width="320" height="320"><span class="brand-label">OPTIMICSE</span></a>
       <nav class="main-nav" id="main-nav" aria-label="Main navigation"></nav>
       <button class="icon-button theme-toggle" id="theme-toggle" type="button" aria-label="Switch theme" aria-pressed="true"></button>

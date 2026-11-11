@@ -28,3 +28,21 @@ h1,h2,h3,h4,strong,b{font-weight:var(--weight-strong)}h1,h2,h3,h4{font-family:va
 @media(prefers-reduced-motion:reduce){.ui-spinner{animation:none}}
 .ui-button-icon{display:inline-flex;align-items:center;justify-content:center;width:var(--icon-size);height:var(--icon-size);flex:none}.ui-button-icon:empty{visibility:hidden}.button--icon>.ui-button-label{display:none}.button--icon>.ui-button-icon{display:inline-flex}.ui-progress progress{color:var(--success)}
 .button.button--icon>span.ui-button-icon,.ui-stepper .button>span.ui-button-icon,.ui-dialog-head>.button>span.ui-button-icon{display:inline-flex}.ui-dialog-head>.button>span.ui-button-label,.ui-stepper .button>span.ui-button-label{display:none}
+
+/* Sharper controls keep the athletic workspace clear and direct. */
+.button,.auth0-button,.field-input,.input,select,.macro-input,.meal-add-name,.meal-add-num,.ui-segmented,.ui-segmented span,.section-tabs,.tab-btn,.view-toggle,.view-toggle-btn,.auth-tabs,.auth-tab,.dev-mode-tab,.sleep-btn,.join-code-input{border-radius:var(--radius-sm)}
+.button--primary{font-weight:var(--weight-strong)}
+h1,h2,h3,h4{font-weight:var(--weight-strong)}
+.ui-chip,.filter-chip{border-radius:var(--radius-sm)}
+.panel,.ui-card,.stat-card,.drill-card{box-shadow:none}
+.ui-icon{stroke-width:var(--icon-stroke)}
+
+/* A subtle digital backdrop and coordinated micro-motion, without continuous animation. */
+body{background-image:var(--digital-grid);background-size:var(--grid-size) var(--grid-size)}
+.panel,.ui-card,.stat-card,.drill-card{box-shadow:var(--shadow-violet);transition:transform var(--transition-slow),border-color var(--transition-base),box-shadow var(--transition-slow)}
+@media(hover:hover){.ui-card--interactive:hover,.drill-card:hover,.stat-card:hover{border-color:var(--border-strong);box-shadow:var(--shadow-violet-hover)}}
+.button,.icon-button,.ui-chip,.filter-chip,.dev-mode-tab,.view-toggle-btn,.main-nav>a,.bottom-nav>a{transition:background var(--transition-base),color var(--transition-base),border-color var(--transition-base),transform var(--transition-base),box-shadow var(--transition-base)}
+.is-entering .weekly-summary>.stat-card{animation:ui-reveal var(--duration-enter) var(--ease-out) both}
+.weekly-summary>.stat-card:nth-child(2){animation-delay:var(--delay-1)}
+.weekly-summary>.stat-card:nth-child(3){animation-delay:var(--delay-2)}
+.weekly-summary>.stat-card:nth-child(4){animation-delay:var(--delay-3)}

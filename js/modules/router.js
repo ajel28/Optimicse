@@ -72,10 +72,12 @@ export function route() {
     currentCleanup = null;
   }
 
+  const pageChanged = currentRoute !== routeName;
   currentRoute = routeName;
   updateNavigation(routeName);
 
   const html = renderer();
+  app.classList.toggle("is-entering",pageChanged);
   app.innerHTML = html;
 
   const cleanupEvents = bindEvents(routeName);
@@ -84,8 +86,10 @@ export function route() {
   syncOptoWidget();
   currentCleanup = () => { cleanupEvents?.(); cleanupGuide?.(); cleanupOpto?.(); };
 
-  app.focus();
-  app.scrollTop = 0;
+  if(pageChanged){
+    app.focus({preventScroll:true});
+    window.scrollTo({top:0,behavior:"instant"});
+  }
   if(routeName==='settings')document.querySelectorAll('input[name="Appearance"]').forEach(input=>input.addEventListener('change',()=>{if(input.value!==currentMode())toggleTheme();}));
   document.querySelectorAll('[data-validate]').forEach(input=>input.addEventListener('blur',async()=>{const {validateField}=await import('./validation.js');validateField(input,input.dataset.validate.split(','));}));
   const observer='IntersectionObserver' in window?new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add('is-revealed');observer.unobserve(entry.target);}}),{threshold:.12}):null;
@@ -96,9 +100,9 @@ export function route() {
 function updateNavigation(activeRoute) {
   const state=getState();
   const links=[['home','Home','home'],[state.user?.role==='coach'?'team':'tracker',state.user?.role==='coach'?'Team':'Tracker',state.user?.role==='coach'?'users':'activity'],['development','Develop','book'],...(state.user?.role==='coach'?[['planner','Planner','calendar']]:[]),['opto','Opto','activity']];
-  const linkHtml=([name,label,mark],bottom=false)=>`<a href="#/${name==='home'?'':name}" data-route="${name}" class="${activeRoute===name?'is-active':''}" ${activeRoute===name?'aria-current="page"':''}>${bottom?icon(mark):''}<span>${label}</span></a>`;
+  const linkHtml=([name,label,mark],bottom=false)=>`<a href="#/${name==='home'?'':name}" data-route="${name}" class="${activeRoute===name?'is-active':''}" ${activeRoute===name?'aria-current="page"':''}>${icon(mark)}<span>${label}</span></a>`;
   const initial=(state.profile?.firstName||state.user?.name||state.user?.email||'?').charAt(0).toUpperCase();
-  const account=state.user?`<div class="nav-avatar-wrap" id="nav-avatar-wrap"><button class="nav-avatar" id="nav-avatar" type="button" aria-label="Account menu" aria-expanded="false" aria-controls="nav-dropdown"><span>${esc(initial)}</span></button><div class="nav-dropdown" id="nav-dropdown" hidden><div class="nav-dropdown-header"><strong>${esc(playerHandle(state)||state.profile?.firstName||state.user.name||'Your account')}</strong></div><a class="nav-dropdown-item" href="#/profile">${icon('user')}Profile</a><a class="nav-dropdown-item" href="#/insights">${icon('activity')}Training history</a><a class="nav-dropdown-item" href="#/settings">${icon('settings')}Settings</a><button class="nav-dropdown-item nav-dropdown-danger" id="nav-logout" type="button">${icon('logout')}Log out</button></div></div>`:`<a href="#/auth" data-route="auth" class="nav-account ${activeRoute==='auth'?'is-active':''}">Log in / Sign up</a>`;
+  const account=state.user?`<div class="nav-avatar-wrap" id="nav-avatar-wrap"><button class="nav-avatar" id="nav-avatar" type="button" aria-label="Account menu" aria-expanded="false" aria-controls="nav-dropdown"><span>${esc(initial)}</span></button><div class="nav-dropdown" id="nav-dropdown" hidden><div class="nav-dropdown-header"><strong>${esc(playerHandle(state)||state.profile?.firstName||state.user.name||'Your account')}</strong></div><a class="nav-dropdown-item" href="#/profile">${icon('user')}Profile</a><a class="nav-dropdown-item" href="#/team">${icon('users')}Team</a><a class="nav-dropdown-item" href="#/insights">${icon('activity')}Training history</a><a class="nav-dropdown-item" href="#/settings">${icon('settings')}Settings</a><button class="nav-dropdown-item nav-dropdown-danger" id="nav-logout" type="button">${icon('logout')}Log out</button></div></div>`:`<a href="#/auth" data-route="auth" class="nav-account ${activeRoute==='auth'?'is-active':''}">Log in / Sign up</a>`;
   nav.innerHTML=links.map(item=>linkHtml(item)).join('')+account;
   const bottom=document.getElementById('bottom-nav');if(bottom)bottom.innerHTML=links.filter(([name])=>name!=='home').slice(0,4).map(item=>linkHtml(item,true)).join('')+linkHtml([state.user?'profile':'auth',state.user?'You':'Account','user'],true);
 }

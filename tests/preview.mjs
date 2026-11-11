@@ -23,7 +23,6 @@ preview.get('/',async(req,res)=>{
  const origin=`http://${req.get('host')}`;
  let html=await fs.readFile(new URL('../index.html',import.meta.url),'utf8');
  html=html.replace('<head>','<head><script type="importmap">'+JSON.stringify({imports:{[origin+'/js/modules/auth0.js']:origin+'/qa-auth.js'}})+'</script>');
- html=html.replace('<body>','<body><div role="note" class="qa-notice">QA preview · disposable data · choose ?qaRole=coach or ?qaRole=player</div>');
  res.type('html').send(html);
 });
 preview.get('/qa-auth.js',(req,res)=>res.type('application/javascript').send(`
