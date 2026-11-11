@@ -40,6 +40,8 @@ const AUTH0_REDIRECT_URI = window.location.origin + "/";
 
 let auth0 = null;
 let audience = "";
+let authError = "";
+export function getAuthError() { return authError; }
 
 /**
  * Initialise the Auth0 client.
@@ -48,6 +50,8 @@ let audience = "";
  */
 export async function initAuth() {
   if(!navigator.onLine)return;
+  const params=new URLSearchParams(window.location.search);
+  const isCallback=params.has('state')&&(params.has('code')||params.has('error'));
   try {
     const {createAuth0Client}=await import("/assets/vendor/auth0-spa-js.js");
     try {const {request}=await import('./api.js');const config=await request('/api/config',{auth:false});AUTH0_DOMAIN=config.auth0?.domain||AUTH0_DOMAIN;AUTH0_CLIENT_ID=config.auth0?.clientId||AUTH0_CLIENT_ID;audience=config.auth0?.audience||"";}catch{/* Existing configured installations remain usable before their server upgrade. */}
@@ -62,19 +66,21 @@ export async function initAuth() {
     });
 
     // Handle redirect callback (when user returns from Auth0 login)
-    if (
-      window.location.search.includes("code=") &&
-      window.location.search.includes("state=")
-    ) {
+    if (isCallback) {
       let callbackOk = false;
       try {
         await auth0.handleRedirectCallback();
         callbackOk = true;
       } catch (cbErr) {
+        authError = "Secure sign-in is temporarily unavailable. Please try again later.";
         console.warn("Auth0 callback handling failed:", cbErr);
       }
       // Clean up the URL
       window.history.replaceState({}, document.title, "/#/auth");
+
+      // Provider errors also return state, but no code. Keep them on the
+      // account screen rather than silently treating them as a fresh launch.
+      if (!callbackOk) return;
 
       // Sync user then open the same Home screen as a fresh app launch.
       await syncUser();
@@ -87,6 +93,10 @@ export async function initAuth() {
     // Sync user into app state
     await syncUser();
   } catch (err) {
+    if(isCallback){
+      authError = "Secure sign-in is temporarily unavailable. Please try again later.";
+      window.history.replaceState({}, document.title, "/#/auth");
+    }
     console.error("Auth0 init failed:", err);
   }
 }

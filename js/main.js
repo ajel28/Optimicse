@@ -8,7 +8,10 @@ import { initTheme } from "./modules/theme.js";
 async function main() {
   // A browser-restored tab can retain a previous workspace hash. Start each
   // document load at Home, preserving query parameters needed by sign-in.
-  window.history.replaceState(window.history.state, "", `${location.pathname}${location.search}#/`);
+  const params=new URLSearchParams(location.search);
+  const authCallback=params.has('state')&&(params.has('code')||params.has('error'));
+  const startHash=authCallback?'#/auth':/^#\/auth(?:\?|$)/.test(location.hash)?location.hash:'#/';
+  window.history.replaceState(window.history.state, "", `${location.pathname}${location.search}${startHash}`);
   loadState();
   initSyncFeedback();
   initTheme();
@@ -23,7 +26,7 @@ async function main() {
   }
   // Refresh account navigation once the session is known. Avoid replacing an
   // in-progress form if someone already moved on while sign-in was loading.
-  if (!document.querySelector("#app form") || document.querySelector("#app .guard")) route();
+  if (authCallback || !document.querySelector("#app form") || document.querySelector("#app .guard")) route();
 }
 
 main();

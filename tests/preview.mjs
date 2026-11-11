@@ -29,6 +29,7 @@ preview.get('/qa-auth.js',(req,res)=>res.type('application/javascript').send(`
  import {getState,setState,switchUser} from '/js/modules/state.js';
  const kind=new URLSearchParams(location.search).get('qaRole')||'player';
  const sub=kind==='coach'?'qa-coach':kind==='player2'?'qa-player2':'qa-player';
+ export function getAuthError(){return "";}
  export async function getToken(){return sub;}
  export async function initAuth(){switchUser({sub,role:kind==='coach'?'coach':'player',name:kind==='coach'?'Sam':'Alex',email:sub+'@example.test'});const {fetchRemoteState,enableAccountSync}=await import('/js/modules/sync.js');const remote=await fetchRemoteState();enableAccountSync(sub);if(remote)setState({...remote,user:getState().user});}
  export async function syncUser(){} export async function logout(){switchUser(null);location.href='/';}
