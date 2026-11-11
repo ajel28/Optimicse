@@ -97,7 +97,7 @@
 :root{
  --landing-dark:#0c0912;--landing-muted:#c4b9d0;--landing-line:#b99ae82e;
  --matchday-stage-height:calc(100svh - 88px);--matchday-stage-min:820px;--matchday-stage-max:1100px;
- --matchday-photo-left:40%;--matchday-photo-width:60%;--matchday-photo-position:50% 35%;
+ --matchday-photo-left:40%;--matchday-photo-width:60%;--matchday-photo-position:50% 75%;
  --matchday-photo-mask:linear-gradient(90deg,transparent,#000 35%,#000);
  --matchday-shade:linear-gradient(0deg,#0c0912 0%,#0c0912f2 8%,#0c091280 23%,transparent 43%),linear-gradient(90deg,#0c0912 0%,#0c0912dd 23%,#0c091244 46%,transparent 66%);
  --matchday-bg:radial-gradient(ellipse at 65% 35%,#29173355,transparent 65%);

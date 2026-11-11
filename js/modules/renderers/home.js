@@ -5,7 +5,7 @@ export function renderHome(){
  const action=user?(user.role==='coach'?'planner':'tracker'):'auth';
  return `<div class="landing flow-landing">
  <section class="athlete-stage" aria-label="Train with intent">
-  <picture class="athlete-image"><source type="image/webp" srcset="assets/matchday-hero-768.webp 768w, assets/matchday-hero.webp 1440w" sizes="(max-width: 1023px) 100vw, 60vw"><img src="assets/matchday-hero.webp" alt="Soccer player in a white number 28 jersey moving toward the ball on the pitch" width="1440" height="2160" fetchpriority="high"></picture>
+  <picture class="athlete-image"><source type="image/webp" srcset="assets/opthome-hero-768.webp 768w, assets/opthome-hero.webp 1365w" sizes="(max-width: 1023px) 100vw, 60vw"><img src="assets/opthome-hero.webp" alt="Two soccer teammates in white jerseys with their arms raised under stadium lights" width="1365" height="2048" fetchpriority="high"></picture>
   <div class="stage-shade"></div>
   <div class="stage-left"><span class="eyebrow">Your work. Your rhythm.</span><h1>EVERY<br> MOVE<br> <em>MATTERS.</em></h1><p>A little more clarity.<br>A lot more possibility.</p></div>
   <div class="stage-right"><h2>TRAIN<br> WITH<br> INTENT.</h2><p>Find your rhythm. Understand the work.<br>Make the next session count.</p><a class="stage-action" href="#/${action}"><span>${user?'Open workspace':'Find your rhythm'}</span><span class="arrow-orbit">${icon('arrow')}</span></a></div>
