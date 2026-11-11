@@ -136,8 +136,18 @@ export function requireRole(role) {
   return null;
 }
 
+const workspaceScenes = {
+  development: { name: 'development-kyle', width: 1296, height: 1616 },
+  tracker: { name: 'team-spirit', width: 1296, height: 1944 },
+  team: { name: 'team-huddle', width: 1200, height: 1800 },
+  planner: { name: 'training-rhythm', width: 1200, height: 1800 },
+};
+
 export function layout(title, kicker, content, action = "") {
-  return `<div class="page">
+  const scene=workspaceScenes[getRoute()];
+  const photo=scene?`<div class="workspace-scene" aria-hidden="true"><picture><source type="image/webp" srcset="assets/${scene.name}-640.webp 640w, assets/${scene.name}.webp ${scene.width}w" sizes="(max-width: 640px) 100vw, 75vw"><img src="assets/${scene.name}.webp" alt="" width="${scene.width}" height="${scene.height}" decoding="async"></picture></div>`:'';
+  return `<div class="page${scene?' photo-workspace':''}">
+    ${photo}
     <div class="page-heading">
       <div>
         <span class="eyebrow">${kicker}</span>

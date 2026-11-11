@@ -280,3 +280,33 @@ body[data-route="home"] .opto-launcher{display:none}
  .journal-rhythm{padding-top:0}
  .matchday-journal{padding-block:0 var(--space-8)}
 }
+
+/* Real-photo layers bring atmosphere to the tools; glass stays readable. */
+.photo-workspace{position:relative;isolation:isolate;background-image:none}
+.workspace-scene{position:absolute;inset:0 0 auto;height:var(--workspace-scene-height);z-index:-1;pointer-events:none;overflow:hidden;opacity:var(--workspace-scene-opacity);mask-image:var(--workspace-scene-mask)}
+.workspace-scene picture{position:absolute;right:0;top:0;width:var(--workspace-photo-width);height:100%;mask-image:var(--workspace-photo-edge-mask)}
+.workspace-scene img{width:100%;height:100%;object-fit:cover;object-position:var(--workspace-photo-position)}
+.workspace-scene::after{content:"";position:absolute;inset:0;background:var(--workspace-scene-shade)}
+.photo-workspace .development-hero,.photo-workspace .development-empty,.photo-workspace .filter-bar,.photo-workspace .log-panel,.photo-workspace .team-intro-row,.photo-workspace .coach-planning,.photo-workspace .roster-tile{
+ background:var(--workspace-glass-fallback);background-image:var(--workspace-glass-highlight);border:var(--border-width) solid var(--workspace-glass-border);box-shadow:var(--workspace-glass-shadow)
+}
+.photo-workspace .development-hero{padding:var(--space-12);min-height:var(--plan-slot-height)}
+.photo-workspace .filter-bar{padding:var(--space-6);border-radius:var(--radius-lg)}
+.photo-workspace .weekly-summary{background:var(--workspace-glass-fallback);border:var(--border-width) solid var(--workspace-glass-border);border-radius:var(--radius-lg);padding:var(--space-6);box-shadow:var(--workspace-glass-shadow)}
+.photo-workspace .field-input,.photo-workspace .input,.photo-workspace select,.photo-workspace textarea{background:var(--workspace-input-bg)}
+.photo-workspace .dev-mode-tabs,.photo-workspace .section-tabs,.photo-workspace .view-toggle{background:var(--workspace-control-bg)}
+@supports ((backdrop-filter:blur(0)) or (-webkit-backdrop-filter:blur(0))){
+ .photo-workspace .development-hero,.photo-workspace .development-empty,.photo-workspace .filter-bar,.photo-workspace .log-panel,.photo-workspace .team-intro-row,.photo-workspace .coach-planning,.photo-workspace .roster-tile,.photo-workspace .weekly-summary{background-color:var(--workspace-glass-bg);backdrop-filter:blur(var(--workspace-glass-blur));-webkit-backdrop-filter:blur(var(--workspace-glass-blur))}
+}
+@media(max-width:640px){
+ .workspace-scene{height:var(--workspace-mobile-height)}
+ .workspace-scene picture{width:var(--workspace-photo-mobile-width);mask-image:none}
+ .workspace-scene img{object-position:var(--workspace-photo-mobile-position)}
+ .photo-workspace .development-hero{padding:var(--space-6);min-height:0}
+ .photo-workspace .filter-bar{padding:var(--space-4)}
+ .photo-workspace .weekly-summary{padding:var(--space-4);gap:var(--space-6)}
+ .photo-workspace .development-hero,.photo-workspace .development-empty,.photo-workspace .filter-bar,.photo-workspace .log-panel,.photo-workspace .team-intro-row,.photo-workspace .coach-planning,.photo-workspace .roster-tile,.photo-workspace .weekly-summary{backdrop-filter:blur(var(--workspace-mobile-blur));-webkit-backdrop-filter:blur(var(--workspace-mobile-blur))}
+}
+
+body[data-route="development"] .photo-workspace>.page-heading{margin-bottom:var(--development-photo-space)}
+@media(max-width:640px){body[data-route="development"] .photo-workspace>.page-heading{margin-bottom:var(--development-photo-space-mobile)}}

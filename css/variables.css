@@ -109,3 +109,18 @@
 }
 
 :root{--journal-offset:160px;--journal-title:clamp(42px,5.7vw,82px);--journal-mask:linear-gradient(0deg,transparent,#000 9%,#000 98%,transparent);--journal-gap:clamp(24px,5vw,80px);}
+
+/* Photographic workspaces: tinted glass reveals the real training underneath. */
+:root{
+ --development-photo-space:220px;--development-photo-space-mobile:200px;--workspace-scene-height:1040px;--workspace-photo-width:76%;--workspace-photo-position:50% 34%;--workspace-photo-mobile-position:48% 28%;
+ --workspace-scene-mask:linear-gradient(0deg,transparent,#000 28%,#000 90%,transparent);
+ --workspace-scene-shade:linear-gradient(90deg,#0c0912 0%,#0c0912d9 25%,#0c09125c 65%,#0c091238),linear-gradient(0deg,#0c0912,transparent 55%);
+ --workspace-scene-opacity:.8;--workspace-glass-bg:#1810229c;--workspace-glass-fallback:#181022ed;--workspace-glass-border:#e4ceff26;--workspace-glass-highlight:linear-gradient(135deg,#ead9ff0d,transparent 65%);
+ --workspace-glass-blur:8px;--workspace-glass-shadow:0 20px 70px #05020926;--workspace-input-bg:#0d0915b8;--workspace-control-bg:#20172ec9;
+ --workspace-photo-edge-mask:linear-gradient(90deg,transparent,#000 24%);--workspace-photo-mobile-width:100%;--workspace-mobile-height:880px;--workspace-mobile-blur:6px;
+}
+:root[data-theme="light"],.theme-light{
+ --workspace-scene-shade:linear-gradient(90deg,#f8f5fb 0%,#f8f5fbe6 25%,#f8f5fb6b 65%,#f8f5fb55),linear-gradient(0deg,#f8f5fb,transparent 55%);
+ --workspace-scene-opacity:.7;--workspace-glass-bg:#fffaffb8;--workspace-glass-fallback:#fffafff5;--workspace-glass-border:#68439426;--workspace-glass-highlight:linear-gradient(135deg,#ffffff88,transparent 65%);
+ --workspace-input-bg:#ffffffc9;--workspace-control-bg:#eee6f5db;--workspace-glass-shadow:0 20px 70px #3b204412;
+}
