@@ -72,6 +72,7 @@ export function route() {
     currentCleanup = null;
   }
 
+  document.body.dataset.route = routeName;
   const pageChanged = currentRoute !== routeName;
   currentRoute = routeName;
   updateNavigation(routeName);
