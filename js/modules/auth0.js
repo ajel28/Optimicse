@@ -76,10 +76,10 @@ export async function initAuth() {
       // Clean up the URL
       window.history.replaceState({}, document.title, "/#/auth");
 
-      // Sync user then land on profile
+      // Sync user then open the same Home screen as a fresh app launch.
       await syncUser();
       if (callbackOk && getState().user) {
-        window.location.hash = "/profile";
+        window.history.replaceState({}, document.title, "/#/");
       }
       return;
     }

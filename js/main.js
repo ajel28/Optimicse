@@ -6,17 +6,19 @@ import { initAuth } from "./modules/auth0.js";
 import { initTheme } from "./modules/theme.js";
 
 async function main() {
+  // A browser-restored tab can retain a previous workspace hash. Start each
+  // document load at Home, preserving query parameters needed by sign-in.
+  window.history.replaceState(window.history.state, "", `${location.pathname}${location.search}#/`);
   loadState();
   initSyncFeedback();
   initTheme();
   initNavigationMotion();
   await initAuth();
+  window.addEventListener("hashchange", route);
   route();
 }
 
 main();
-
-window.addEventListener("hashchange", route);
 
 const skipLink=document.getElementById('skip-link');
 skipLink?.addEventListener('click',event=>{event.preventDefault();document.getElementById('app').focus();});
