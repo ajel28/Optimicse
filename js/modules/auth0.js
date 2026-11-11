@@ -5,7 +5,7 @@
  *
  * 1. Create an Auth0 application at https://manage.auth0.com
  * 2. In your application settings, set:
- *      - Allowed Callback URLs:  your-domain/#/auth
+ *      - Allowed Callback URLs:  your-domain/
  *      - Allowed Logout URLs:    your-domain/
  *      - Allowed Web Origins:    your-domain
  * 3. Fill in the domain and clientId below.
@@ -26,19 +26,20 @@
  * via `setState()` so the rest of the app can read `state.user`.
  */
 
-import { createAuth0Client } from "https://esm.sh/@auth0/auth0-spa-js@2";
+
 import { getState, setState, switchUser } from "./state.js";
 
 // ── Configuration ──────────────────────────────────────────────────
 // Replace these with your Auth0 application credentials.
 
-const AUTH0_DOMAIN = "dev-q0ifv2kkqu2dra0z.us.auth0.com";
-const AUTH0_CLIENT_ID = "5LJ4kV7yH3ah3XtnZ3stcnUgzdXboSGt";
-const AUTH0_REDIRECT_URI = window.location.origin + "/#/auth";
+let AUTH0_DOMAIN = "dev-q0ifv2kkqu2dra0z.us.auth0.com";
+let AUTH0_CLIENT_ID = "5LJ4kV7yH3ah3XtnZ3stcnUgzdXboSGt";
+const AUTH0_REDIRECT_URI = window.location.origin + "/";
 
 // ── Singleton ──────────────────────────────────────────────────────
 
 let auth0 = null;
+let audience = "";
 
 /**
  * Initialise the Auth0 client.
@@ -46,12 +47,16 @@ let auth0 = null;
  * Handles the redirect callback automatically.
  */
 export async function initAuth() {
+  if(!navigator.onLine)return;
   try {
+    const {createAuth0Client}=await import("/assets/vendor/auth0-spa-js.js");
+    try {const {request}=await import('./api.js');const config=await request('/api/config',{auth:false});AUTH0_DOMAIN=config.auth0?.domain||AUTH0_DOMAIN;AUTH0_CLIENT_ID=config.auth0?.clientId||AUTH0_CLIENT_ID;audience=config.auth0?.audience||"";}catch{/* Existing configured installations remain usable before their server upgrade. */}
     auth0 = await createAuth0Client({
       domain: AUTH0_DOMAIN,
       clientId: AUTH0_CLIENT_ID,
       authorizationParams: {
         redirect_uri: AUTH0_REDIRECT_URI,
+        ...(audience?{audience}:{}),
       },
       cacheLocation: "localstorage",
     });
@@ -89,12 +94,11 @@ export async function initAuth() {
 /**
  * Redirect to Auth0's Universal Login page.
  */
-export async function loginWithRedirect() {
+export async function loginWithRedirect(options = {}) {
   if (!auth0) {
-    console.warn("Auth0 not initialised");
-    return;
+    throw new Error("Secure sign-in is unavailable. Please refresh and try again.");
   }
-  await auth0.loginWithRedirect();
+  await auth0.loginWithRedirect(options);
 }
 
 /**
@@ -105,7 +109,7 @@ export async function logout() {
 
   auth0.logout({
     logoutParams: {
-      returnTo: window.location.origin + "/#/auth",
+      returnTo: window.location.origin + "/",
     },
   });
 
@@ -173,7 +177,7 @@ export async function syncUser() {
       email: profile.email || "",
       name: profile.name || profile.nickname || meta?.name || "",
       username: meta?.username || "",
-      role: profile["https://optimicse.com/role"] || meta?.role || "player",
+      role: "pending",
       sport: meta?.sport || "",
       picture: profile.picture || "",
       sub: profile.sub || "",
@@ -186,15 +190,24 @@ export async function syncUser() {
       setState({ ...state, user: newUser });
     }
 
+    // Roles are enrolled once on the server. Browser metadata is a requested role only.
+    const {request}=await import('./api.js');
+    let account=await request('/api/account');
+    if(!account.role){account=await request('/api/account',{method:'POST',body:{role:meta?.role==='coach'?'coach':'player'}});}
+    setState({user:{...getState().user,role:account.role}},{sync:false});
+
     // Reconcile with the sync server: remote data wins if present,
     // otherwise push local state up so other devices can pull it.
-    const { fetchRemoteState, pushCurrentState } = await import("./sync.js");
+    const { fetchRemoteState, pushCurrentState, enableAccountSync } = await import("./sync.js");
     const remote = await fetchRemoteState();
+    enableAccountSync(newUser.sub);
     if (remote) {
-      setState({ ...getState(), ...remote });
+      setState({ ...getState(), ...remote },{sync:false});
     } else {
       pushCurrentState();
     }
+
+    try {const {refreshCurrentTeam}=await import('./team.js');await refreshCurrentTeam();}catch{/* Team errors render on the Team page without discarding personal data. */}
 
     // Clear consumed metadata
     if (meta) {
@@ -246,7 +259,7 @@ export async function signupWithCredentials(email, password) {
 export async function loginWithCredentials(email, password) {
   if (!auth0) throw new Error("Auth0 not initialised");
 
-  await auth0.loginWithCredentials({ email, password });
+  await loginWithRedirect({authorizationParams:{login_hint:email}});
 }
 
 /**

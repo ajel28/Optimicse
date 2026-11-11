@@ -1,5 +1,14 @@
 node_modules/
 server/data.json
+server/data.json.tmp
+server/private/
+data/
+models/
+.env
+.env.*
+!.env.example
+coverage/
+artifacts/
 .DS_Store
 www/
 *.map

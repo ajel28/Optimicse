@@ -1,142 +1,93 @@
-# OptimiCSe
-Sports optimization app for athletes and coaches. A focused workspace for training, performance tracking, and development planning.
+# OPTIMICSE
 
-## Code Architecture
+A sports training workspace for players and coaches: session history, wearable metrics, wellness, development resources, nutrition, teams, dated training plans, and Opto insights. Vanilla JavaScript on the client; Express with Auth0 and JSON/PostgreSQL storage on the server.
 
-### Structure
-- `index.html` - Main SPA entry point
-- `js/main.js` - App initialization
-- `js/modules/`
-  - `router.js` - SPA routing and layout
-  - `state.js` - Global state management with localStorage persistence
-  - `events.js` - Event listener binding/cleanup (prevents memory leaks)
-  - `validation.js` - Form validation rules
-  - `utils.js` - Shared utilities (debounce, formatting, DOM helpers)
-  - `renderers/` - Route-specific view generators (home, auth, tracker, planner, development, insights)
+## Run locally
 
-- `css/`
-  - `variables.css` - Design tokens (colors, spacing, typography, transitions)
-  - `base.css` - Global styles and resets
-  - `components.css` - Shared component styles (buttons, forms, cards, empty states)
-  - Section-specific: `home.css`, `auth.css`, `tracker.css`, `planner.css`, `development.css`, `insights.css`
+Requires Node **22.9+** and npm.
 
-### Key Improvements
-
-#### 1. **Code Structure Cleanup**
-- Created `events.js` module to centralize and properly clean up event listeners (prevents duplicate listeners on re-render)
-- Enhanced `state.js` with proper localStorage error handling
-- Refactored module imports for consistency
-- Added `validation.js` for reusable form validation
-
-#### 2. **Visual Consistency**
-- Unified all CSS custom properties in `variables.css`:
-  - Color overlays (purple, text, error) for consistent opacity
-  - Spacing scale (8px-based: --space-1 through --space-32)
-  - Radius scale (4px → 16px) with --radius-full for pills
-  - Transition timing (120ms, 180ms, 240ms)
-  - Shadow scale (sm, md, lg, glow, focus)
-  - Z-index scale for layering
-
-- Replaced all hardcoded rgba/hex values with CSS variables
-- Consistent button hierarchy: primary (filled purple) → secondary (outlined) → ghost (text-only)
-- Consistent typography scale using clamp() for responsive headings
-
-#### 3. **Micro-interactions & Feedback**
-- Hover states on all clickable elements (buttons, cards, nav links)
-- Active/pressed states for buttons and toggles
-- Visible keyboard focus states with purple glow
-- Form validation with inline error messages
-- Loading/disabled state opacity (0.4)
-- Toast notifications for user feedback
-- Smooth transitions (120-240ms) on all state changes
-
-#### 4. **Form & Input Improvements**
-- Added validation module with rules: email, password, required, number, positive, date
-- Inline error messages below each field (`.input-error`)
-- Real form submission handlers (not just browser alerts)
-- Success/error message styling (color-coded)
-- Disabled state on submit buttons during processing
-
-#### 5. **Accessibility**
-- Proper use of `aria-invalid`, `aria-disabled`, `aria-expanded`, `aria-live`
-- Semantic HTML: `<form>`, `<fieldset>`, `<legend>`, `<label>`, `<button>` (not `<div onclick>`)
-- Focus-visible states for keyboard navigation
-- Screen reader announcements for live regions
-- Heading hierarchy: h1 → h2 → h3
-- `data-validate` attributes for form validation rules
-
-#### 6. **Performance**
-- Lazy loading on iframe embeds (YouTube drill videos)
-- Debounce/throttle utilities for future search/filter features
-- No layout thrash: batch DOM updates instead of read-write loops
-- CSS variables reduce specificity and enable dynamic theming
-- Efficient event cleanup prevents memory leaks
-
-#### 7. **Edge Cases & Robustness**
-- localStorage wrapped in try/catch with safe fallbacks
-- Form validation before submission (no empty/invalid data saved)
-- No-data states: empty session history, empty drill library render
-- Role-based guards: player vs coach access control
-- Long content overflow testing (drill titles, player names wrap correctly)
-
-#### 8. **Mobile Responsiveness**
-- Tested breakpoints: 375px (mobile), 768px (tablet), 1024px (large)
-- Hamburger menu for mobile nav
-- Responsive grid layouts (1 column mobile, 2-3 on tablet, 3+ on desktop)
-- Responsive typography with clamp() for fluid scaling
-- Touch-friendly button sizes (min 44px)
-
-## State Management
-
-```javascript
-// Global state shape
-{
-  user: null | { email, role, name },
-  sessions: [ { id, date, sport, distance, load, ... } ],
-  plans: [ { id, week, sessions } ],
-  drills: { saved: [...], completed: [...] },
-  selectedSport: "Soccer"
-}
+```sh
+npm ci
+cp .env.example .env
+npm start
 ```
 
-State persists to localStorage and loads on app init. All mutations go through `setState()` for consistency.
+Open http://localhost:3000. The component catalogue is http://localhost:3000/#/styleguide. Installation/startup prepare the locally bundled official Auth0 SDK and content-versioned public offline allowlist. Public sources/assets are served explicitly; repository internals are not public.
 
-## Event Handling
+Set `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, and `AUTH0_AUDIENCE` in `.env`. The default audience is `https://optimicse.com/api`; create a matching **Custom API** in your Auth0 tenant. Signature, issuer, audience and expiry are verified. Public client configuration is returned by `/api/config`; secrets and database credentials never are. Account role enrollment happens once on the server. A coach role does not grant access to other coaches' teams.
 
-Each route calls `bindEvents(routeName)` which returns a cleanup function. On navigation, the previous route's cleanup is called before rendering the next route. This prevents:
-- Duplicate event listeners
-- Memory leaks from lingering handlers
-- Stale closures capturing old state
+Configure Auth0 Allowed Callback URLs with the origin root and trailing slash (for example `http://localhost:3000/` and your HTTPS deployment root). Set Allowed Logout URLs and Allowed Web Origins to the matching origins. SPA routes are restored after callback handling; remove the former fragment callback if configured. Real provider sign-in requires those settings; the repository's synthetic tests do not substitute for a live Auth0 account test. Renew old tokens after configuring the API audience. See [Auth0 token validation](https://auth0.com/docs/secure/tokens/access-tokens/validate-access-tokens).
 
-## Validation
+Local JSON storage defaults to `server/data.json` and retains the original record shape. `DATABASE_URL` selects the existing PostgreSQL tables. Back up existing data before deployment. Corrupt JSON fails closed instead of resetting accounts. Local writes use atomic replacement and private permissions.
 
-Forms use `data-validate="rule1,rule2"` attributes:
-- `email` - Basic email regex
-- `password` - Min 8 characters
-- `required` - Non-empty string
-- `number` - Valid number format
-- `positive` - >= 0
-- `date` - Parseable ISO date
+## Product behavior
 
-Validation runs on submit, shows inline errors, prevents form submission if invalid.
+- Player tracker: sport chips, compact grouped metric entry, personal weekly-minute target, live calendar/history/stat updates, daily wellness, CSV export, and an explicit private/shared session choice.
+- Profile: first-initial/image avatar, staged crop preview, feet/inches or centimeters, weight conversion, team-code validation, and an unsaved-changes save bar.
+- Development: focus/level filters, custom focus choices, completion history and publisher-linked FIFA/NHS/Jr. NBA resources; videos load on demand. Old mismatched placeholder video links were removed. Historical completion IDs remain stored. Source-linked collections do not pretend to have an invented playback duration.
+- Nutrition: daily macro targets and meal entries remain available and now sync with the account.
+- Coach: team ID/code copying, membership management with confirmation, compact shared-only player tiles and detail drawers, anchored four-week plans, per-player/team-wide scope, keyboard quick-add/move/intensity controls, drag/drop, and copy-previous-week.
+- Players receive only team-wide or their own assigned plan items. Private sessions are excluded from coach responses. Shared sessions are bound to the intended team and do not transfer automatically to a new coach.
+- Authenticated event streams carry invalidation types only; clients refetch authorized data. Visible-page fallback polling runs every 15 seconds. Background updates preserve active drafts/focus. Optimistic state versions prevent silent cross-device overwrites; conflicts offer review/merge and retain local backups.
+- Settings retain dark/light appearance and enable/disable Opto. Disabled players are excluded from team Opto after the preference syncs.
 
-## Testing Checklist
+## Opto
 
-- [ ] Tracker: Log session, verify data persists on refresh
-- [ ] Planner: Switch weeks, add sessions (coach only)
-- [ ] Development: Select areas, view drills, mark complete
-- [ ] Auth: Sign up, log in, log out flows
-- [ ] Mobile: Test hamburger menu at 375px, grid layouts at 768px
-- [ ] Forms: Try invalid emails, short passwords, empty required fields
-- [ ] Empty states: View tracker/planner with no data
-- [ ] localStorage: Full, corrupted data handling
+Opto has a dedicated `#/opto` dashboard and floating widget. It returns structured, explainable observations about **logged training**, not diagnoses, injury probabilities, or a clinically validated readiness score. The ring compares logged minutes with the player's own time target. It can prefill a draft duration; it never submits a session automatically.
 
-## Future Enhancements
+Until you provide a curated dataset and approve an evaluated model, Opto uses a clearly labeled rules fallback with low confidence. It needs at least six sessions across 28 days, flags suspicious entries, and abstains when the trained model is uncertain or outside its tested range. Coach insights use only opted-in, team-shared logs; this is necessarily an incomplete view.
 
-- OAuth Google sign-in integration
-- Coach roster management UI
-- Drill filtering by selected focus areas
-- Session history filtering/search
-- Export to CSV/PDF
-- Dark mode toggle
-- Multi-language support
+The private baseline is L2-regularized logistic regression for an owner-defined elevated logged-load label. Training holds out entire athletes, uses training-only scaling, and reports precision, recall, F1, balanced accuracy, ROC AUC, Brier/log loss, baseline comparison and sport coverage. These are engineering checks, not proof of clinical validity. No real dataset or trained model is included in this repository.
+
+### Train, review and approve
+
+Store a CSV or JSON array in `server/private/data/` or another private directory. Use `OPTO_PRIVATE_DIR` to locate private artifacts outside the checkout if preferred. The dataset must have private `athlete_id`, `date`, `sport`, session metrics and a curated binary `label`; full schema and label cautions are in [phase 6](docs/phase-6.md).
+
+```sh
+npm run opto:train -- /absolute/private/training.csv
+npm run opto:approve -- opto-VERSION.json
+npm start
+```
+
+Training writes versioned private artifacts and evaluation reports, including training date and dataset hash. Approval is an explicit operator CLI step; the app loads the approved model once at startup. Approve a previous valid version and restart to roll back. Neither live sessions nor user edits are automatically added to training. There is no HTTP training/export/batch endpoint.
+
+Player inference reads only authenticated own records; coach summaries verify team ownership and sharing on every request. Responses omit training rows, features, weights, data hashes and private reports. Default prediction limits are 20/user and 60/IP per ten minutes; outputs are categorical/rounded. Any prediction API can still be probed: these controls raise extraction cost rather than eliminating it.
+
+## Verify
+
+```sh
+npm test
+npm run check
+npm run build:www
+```
+
+Tests cover real JWT validation, roles/team boundaries, private/shared isolation, plan delivery, revoked membership, team changes, state conflicts, rate limits, event privacy, storage migration, Opto states, private artifact denial, a disposable synthetic training pipeline, and offline cache exclusions. Synthetic tests do **not** establish predictive accuracy on real athletes.
+
+For signed-in UI QA without real account changes:
+
+```sh
+node tests/preview.mjs
+```
+
+Open http://localhost:4173/?qaRole=player#/tracker or http://localhost:4173/?qaRole=coach#/planner. This separate localhost-only process uses disposable in-memory records and visibly labels itself QA preview. It is not imported or served by production and has no real account signup.
+
+## Deployment and native readiness
+
+`render.yaml` uses Node and binds to `0.0.0.0`. Set Auth0 variables, a durable `DATABASE_URL`, and environment secrets in the hosting provider. `.env`, account data, private datasets/models and maps are ignored by Git and excluded from public serving. Never deploy a repository-wide generic static file server.
+
+Use one app process with the current in-memory rate limits/event subscriptions and read/modify/write serialization. Multiple replicas require shared rate limiting/pubsub and database locking first. JSON files on ephemeral hosting are not durable; use PostgreSQL for deployed accounts. Set `TRUST_PROXY_HOPS` only to the known number of trusted proxies, and `ALLOWED_ORIGINS` only to explicitly permitted native origins.
+
+The PWA caches an explicit content-versioned public shell. It never caches authenticated requests, API responses, auth callbacks or query-bearing navigation. Offline account data remains in per-account localStorage; signing in and remote sync require a connection. Nunito has a system fallback when offline. An optimized, locally generated sports image is labeled as such; it does not depict real user activity.
+
+`npm run build:www` regenerates the Capacitor bundle with current CSS/JS/assets/manifest. Set `OPTIMICSE_API_URL` when building for a different backend. Native camera/push/platform packages and an actual iOS/Android build remain separate setup; no native-store release is claimed.
+
+## Code map and phase records
+
+- `js/modules/`: state, API/auth/sync/live boundaries, shared UI, routing and screen renderers.
+- `css/variables.css`: semantic themes, type, spacing, radius, motion and elevation tokens. Component CSS consumes tokens. Literal media-query boundaries, SVG geometry, manifest/native metadata and third-party SDK code are intentional exceptions.
+- `server/`: auth, validated API, storage; `server/opto/`: private feature/model/training/inference code.
+- `scripts/`: vendor/public/native builds, syntax/assets check and admin training CLI.
+- `tests/`: isolated regressions and disposable QA preview. `www/` is generated and ignored.
+- [Phase 1](docs/phase-1.md), [Phase 2](docs/phase-2.md), [Phase 3](docs/phase-3.md), [Phase 4](docs/phase-4.md), [backend boundaries](docs/phase-4-backend.md), [Phase 5](docs/phase-5.md), [Phase 6](docs/phase-6.md), [Phase 7](docs/phase-7.md), and [final QA](docs/phase-8.md) document file changes, verification and limitations.
+
+No public deployment, real-account provider login, deployed PostgreSQL migration, native build, or medically predictive model validation is implied by local tests. Final verification evidence is recorded in the QA report.

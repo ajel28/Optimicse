@@ -48,6 +48,7 @@ export function currentMode() {
 export function apply() {
   const mode = currentMode();
   document.documentElement.classList.toggle("theme-light", mode === "light");
+  document.documentElement.dataset.theme = mode;
   syncButton();
   return mode;
 }
@@ -92,7 +93,7 @@ function moonIconHtml() {
 const metaColor = document.querySelector('meta[name="theme-color"]');
 export function syncMeta() {
   if (!metaColor) return;
-  metaColor.setAttribute("content", currentMode() === "light" ? "#f5f5f7" : "#0c0c10");
+  metaColor.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--bg-base").trim());
 }
 
 export function initTheme() {

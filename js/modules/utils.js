@@ -1,8 +1,8 @@
 export function esc(value) {
-  return String(value || "").replace(/[&<>"']/g, (char) => ({
-    "&": "&",
-    "<": "<",
-    ">": ">",
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
     '"': "&quot;",
     "'": "&#039;",
   }[char]));

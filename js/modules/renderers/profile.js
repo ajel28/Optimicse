@@ -1,4 +1,5 @@
 import { getState, setState, SPORTS } from "../state.js";
+import { icon } from "../ui.js";
 import { esc } from "../utils.js";
 import { layout } from "../router.js";
 import { isOnTeam, teamDisplayName, validateJoinCode } from "../team.js";
@@ -26,15 +27,15 @@ export function ftInToCm(ft, inch) {
   return Math.round((f * 30.48 + i * 2.54) * 10) / 10;
 }
 
-export function renderHeightInputs() {
+export function renderHeightInputs(draft = null) {
   const state = getState();
-  const p = state.profile || {};
-  const heightUnit = p.heightUnit || "cm";
+  const p = draft || state.profile || {};
+  const heightUnit = p.heightUnit || "ft";
   const heightCm = parseFloat(p.height) || "";
 
   if (heightUnit === "cm") {
     return `<div class="field-unit-wrap">
-      <input class="field-input" id="pf-height" name="height" type="number" inputmode="decimal" min="60" max="260" step="0.1" placeholder="175" value="${esc(heightCm)}">
+      <label class="sr-only" for="pf-height">Height in centimeters</label><input class="field-input" id="pf-height" name="height" type="number" inputmode="decimal" data-validate="number,positive" min="60" max="260" step="0.1" placeholder="175" value="${esc(heightCm)}">
       <span class="field-unit">cm</span>
     </div>`;
   }
@@ -42,11 +43,11 @@ export function renderHeightInputs() {
   const { ft, inch } = cmToFtIn(heightCm);
   return `<div class="segmented-input">
     <div class="field-unit-wrap">
-      <input class="field-input" id="pf-height-ft" name="heightFt" type="number" inputmode="numeric" min="3" max="8" step="1" placeholder="5" value="${esc(ft)}">
+      <label class="sr-only" for="pf-height-ft">Height in feet</label><input class="field-input" id="pf-height-ft" name="heightFt" type="number" inputmode="numeric" data-validate="number,positive" min="3" max="8" step="1" placeholder="5" value="${esc(ft)}">
       <span class="field-unit">ft</span>
     </div>
     <div class="field-unit-wrap">
-      <input class="field-input" id="pf-height-in" name="heightIn" type="number" inputmode="numeric" min="0" max="11" step="1" placeholder="10" value="${esc(inch)}">
+      <label class="sr-only" for="pf-height-in">Height in inches</label><input class="field-input" id="pf-height-in" name="heightIn" type="number" inputmode="numeric" data-validate="number,positive" min="0" max="11" step="1" placeholder="10" value="${esc(inch)}">
       <span class="field-unit">in</span>
     </div>
   </div>`;
@@ -102,7 +103,7 @@ export function profileTeamSectionHtml() {
           </div>
           <span class="badge">Joined</span>
         </div>
-        <p class="profile-team-code">Join code <strong>${esc(team.joinCode || "---")}</strong></p>
+
         <p class="profile-team-hint">Your shared sessions appear on your coach's planning calendar.</p>
         <button class="button button--danger" id="profile-leave-team" type="button">Leave team</button>
         <div class="form-message" id="profile-team-message" role="status"></div>
@@ -117,7 +118,8 @@ export function profileTeamSectionHtml() {
       <form id="profile-join-form" class="profile-join-form" novalidate>
         <div class="form-field">
           <label class="field-label" for="profile-join-code">Team code</label>
-          <input class="join-code-input" id="profile-join-code" name="code" inputmode="text" maxlength="6" autocomplete="off" spellcheck="false" placeholder="ABC123" data-validate="joincode">
+          <input class="join-code-input" id="profile-join-code" name="code" inputmode="text" maxlength="6" autocomplete="off" spellcheck="false" placeholder="ABC123" data-validate="required,joincode" required>
+          <span class="field-hint" id="profile-code-status" role="status"></span>
         </div>
         <button class="button button--primary" id="profile-join-btn" type="submit">Join team <span>&rarr;</span></button>
       </form>
@@ -155,10 +157,8 @@ export function renderProfile() {
                 : `<span class="profile-initial">${esc(initial)}</span>`
               }
             </div>
-            <label class="profile-photo-overlay" id="photo-overlay">
-              <span>Change photo</span>
-              <input type="file" id="photo-input" accept="image/jpeg,image/png,image/webp" hidden>
-            </label>
+            <button type="button" class="profile-photo-overlay" id="photo-overlay" aria-label="Choose a new profile photo">${icon('upload')}<span>Change photo</span></button>
+            <input type="file" id="photo-input" accept="image/jpeg,image/png,image/webp" hidden>
           </div>
           ${photoSrc ? `<button class="button button--ghost profile-remove-photo" id="remove-photo" type="button">Remove photo</button>` : ""}
           <div class="form-message" id="photo-message" role="status"></div>
@@ -166,7 +166,7 @@ export function renderProfile() {
 
         <form id="profile-form" class="profile-form" novalidate>
           <div class="profile-section">
-            <span class="eyebrow">Personal info</span>
+            <span class="eyebrow">The basics</span>
             <div class="profile-grid">
               <div class="form-field">
                 <label class="field-label" for="pf-username">Username</label>
@@ -192,7 +192,7 @@ export function renderProfile() {
           </div>
 
           <div class="profile-section">
-            <span class="eyebrow">${isCoach ? "Coaching info" : "Physical stats"}</span>
+            <span class="eyebrow">${isCoach ? "Coaching info" : "Body & sport"}</span>
             <div class="profile-grid">
               ${isCoach
                 ? `${profileField("organization", "Team / Organization", "text", p.organization, 'placeholder="FC Barcelona"')}
@@ -206,14 +206,14 @@ export function renderProfile() {
                    <div class="form-field">
                      <label class="field-label">Height unit</label>
                      <div class="unit-toggle" id="pf-height-unit-toggle">
-                       <label class="unit-option"><input type="radio" name="heightUnit" value="cm" ${(p.heightUnit || "cm") === "cm" ? "checked" : ""}><span>cm</span></label>
-                       <label class="unit-option"><input type="radio" name="heightUnit" value="ft" ${p.heightUnit === "ft" ? "checked" : ""}><span>ft / in</span></label>
+                       <label class="unit-option"><input type="radio" name="heightUnit" value="cm" ${(p.heightUnit || "ft") === "cm" ? "checked" : ""}><span>cm</span></label>
+                       <label class="unit-option"><input type="radio" name="heightUnit" value="ft" ${(p.heightUnit || "ft") === "ft" ? "checked" : ""}><span>ft / in</span></label>
                      </div>
                    </div>
-                   ${profileField("weight", "Weight", "text", p.weight, 'placeholder="70"')}
+                   ${profileField("weight", "Weight", "number", p.weight, 'placeholder="70" min="20" max="700" step="0.1" data-validate="number,positive"')}
                    <div class="form-field">
                      <label class="field-label">Weight unit</label>
-                     <div class="unit-toggle">
+                     <div class="unit-toggle" id="pf-weight-unit-toggle">
                        <label class="unit-option"><input type="radio" name="weightUnit" value="kg" ${(p.weightUnit || "kg") === "kg" ? "checked" : ""}><span>kg</span></label>
                        <label class="unit-option"><input type="radio" name="weightUnit" value="lb" ${p.weightUnit === "lb" ? "checked" : ""}><span>lb</span></label>
                      </div>
@@ -231,16 +231,17 @@ export function renderProfile() {
           </div>
 
           <div class="profile-section">
-            <span class="eyebrow">About</span>
+            <span class="eyebrow">Your story</span>
             <div class="form-field">
-              <label class="field-label" for="pf-bio">Bio / Notes</label>
+              <label class="field-label" for="pf-bio">A little about you</label>
               <textarea class="field-input field-textarea" id="pf-bio" name="bio" rows="3" maxlength="280" placeholder="A short bio about yourself...">${esc(p.bio || "")}</textarea>
               <span class="field-hint">${(p.bio || "").length}/280</span>
             </div>
           </div>
 
-          <div class="profile-actions">
-            <button class="button button--primary" type="submit">Save profile <span>&rarr;</span></button>
+          <div class="profile-actions" id="profile-save-bar" hidden>
+            <button class="button button--primary" type="submit">Save changes ${icon("check")}</button>
+            <span class="profile-dirty-label">Unsaved changes</span>
             <div class="form-message" id="profile-message" role="status"></div>
           </div>
         </form>

@@ -20,7 +20,8 @@ const ROOT = dirname(fileURLToPath(import.meta.url)) + "/..";
 const API_URL = process.env.OPTIMICSE_API_URL || "https://optimicse.onrender.com";
 const WWW = join(ROOT, "www");
 
-const shellFiles = ["index.html", "styles.css"];
+await import("./build-public.mjs");
+const shellFiles = ["index.html", "styles.css", "manifest.webmanifest", "sw.js"];
 const shellDirs = ["css", "js", "assets"];
 
 await rm(WWW, { recursive: true, force: true });
@@ -53,4 +54,4 @@ console.log("");
 console.log("Auth0: add the native origins to Allowed Callback URLs / Logout URLs / Web Origins:");
 console.log("  ios:                    capacitor://localhost");
 console.log("  android:                https://localhost");
-console.log("  (each suffixed with /#/auth for the callback, e.g. capacitor://localhost/#/auth)");
+console.log("  (use the origin root with trailing slash as callback; SPA routes are applied after callback handling)");

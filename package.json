@@ -5,11 +5,20 @@
   "type": "module",
   "main": "server/server.js",
   "scripts": {
-    "start": "node server/server.js",
+    "start": "node --env-file-if-exists=.env server/server.js",
     "build:www": "node scripts/build-www.mjs",
-    "cap:sync": "node scripts/build-www.mjs && cap sync"
+    "cap:sync": "node scripts/build-www.mjs && cap sync",
+    "test": "node --test tests/*.test.js",
+    "check": "node scripts/check.mjs",
+    "opto:train": "node --env-file-if-exists=.env scripts/train-opto.mjs",
+    "opto:approve": "node --env-file-if-exists=.env scripts/train-opto.mjs --approve-existing",
+    "build:shell": "node scripts/build-shell.mjs",
+    "build:public": "node scripts/build-public.mjs",
+    "postinstall": "node scripts/build-public.mjs",
+    "prestart": "node scripts/build-public.mjs"
   },
   "dependencies": {
+    "@auth0/auth0-spa-js": "2.30.0",
     "@capacitor/core": "^7.0.0",
     "express": "^4.21.2",
     "jose": "^5.9.6",
@@ -17,5 +26,11 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^7.0.0"
+  },
+  "engines": {
+    "node": ">=22.9.0"
+  },
+  "overrides": {
+    "qs": "6.17.1"
   }
 }

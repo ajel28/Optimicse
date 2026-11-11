@@ -1,11 +1,11 @@
 @import "./css/variables.css";
 @import "./css/base.css";
 @import "./css/components.css";
-@import "./css/home.css";
-@import "./css/tracker.css";
-@import "./css/development.css";
-@import "./css/planner.css";
-@import "./css/auth.css";
+@import "./css/ui.css";
+@import "./css/shell.css";
+@import "./css/player.css";
+@import "./css/coach.css";
 @import "./css/insights.css";
-@import "./css/profile.css";
-@import "./css/team.css";
+@import "./css/about.css";
+
+@import "./css/opto.css";

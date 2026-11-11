@@ -23,6 +23,7 @@ export function normalizeUsername(value) {
  */
 export async function checkUsername(name, exclude = "") {
   const normalized = normalizeUsername(name);
+  if(normalized&&normalized===normalizeUsername(exclude))return {valid:true,available:true};
   if (!USERNAME_RE.test(normalized)) {
     return { valid: false, available: false };
   }

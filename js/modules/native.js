@@ -42,17 +42,3 @@ export async function pickPhoto() {
     return null;
   }
 }
-
-/**
- * Push-notification hook (placeholder).
- *
- * Wire the `@capacitor/push-notifications` plugin here once a push
- * relay exists on the backend; until then this is a documented seam.
- */
-export async function setupPushNotifications() {
-  if (!isNative()) return;
-  const PushNotifications = window.Capacitor?.Plugins?.PushNotifications;
-  if (!PushNotifications) return;
-  await PushNotifications.requestPermissions();
-  await PushNotifications.register();
-}

@@ -1,130 +1,22 @@
-/**
- * Client-side sync layer.
- *
- * Pushes the current app state to the OPTIMICSE sync server and
- * pulls a user's saved state back down, so an account's data follows
- * them across devices.
- *
- * Local storage remains the source of truth for offline/first render;
- * the server is the cross-device mirror. Modules import this lazily
- * (dynamic import) to avoid circular dependencies.
- */
-
-import { apiBase } from "./config.js";
-
-let lastPush = Date.now();
-
-/**
- * Get the user's Auth0 access token (lazily imported to avoid
- * a circular import chain with auth0.js → state.js → sync.js).
- */
-async function getToken() {
-  const { getToken } = await import("./auth0.js");
-  return await getToken();
+/** Serialized per-account state mirror with optimistic version checks. */
+import { request } from './api.js';
+let timer=null,inFlight=false,rerun=false;
+const versions=new Map(),blocked=new Set(),readyAccounts=new Set();
+export function enableAccountSync(sub){if(sub)readyAccounts.add(sub);}
+export const syncStatus={state:'idle',message:''};
+function status(state,message=''){syncStatus.state=state;syncStatus.message=message;window.dispatchEvent(new CustomEvent('optimicse-sync',{detail:{state,message}}));}
+export async function buildSnapshot(){const {getState}=await import('./state.js');const s=getState();if(!s.user)return null;return{profile:s.profile??null,sessions:s.sessions??[],...(s.user.role==='coach'?{plans:s.plans??[]} : {}),drills:s.drills??{saved:[],completed:[]},wellness:s.wellness??[],meals:s.meals,devMode:s.devMode,calendarView:s.calendarView,calendarAnchor:s.calendarAnchor,trainingGoalMinutes:s.trainingGoalMinutes??180,settings:s.settings??{optoEnabled:true},selectedSport:s.selectedSport??null,calendarMonth:s.calendarMonth??null,calendarYear:s.calendarYear??null,defaultVisibility:s.defaultVisibility??'private'};}
+export async function fetchRemoteState(){const {getState}=await import('./state.js');const sub=getState().user?.sub;if(!sub)return null;try{const result=await request('/api/state',{withMeta:true});if(getState().user?.sub!==sub)return null;versions.set(sub,result.etag||`"${result.data.updatedAt}"`);return result.data?.data||null;}catch(error){if(error.status===404){versions.set(sub,null);return null;}status('offline',error.message);return null;}}
+export async function pushCurrentState(){const {getState}=await import('./state.js');if(!getState().user?.sub||!readyAccounts.has(getState().user.sub))return;if(blocked.has(getState().user.sub))return;clearTimeout(timer);timer=setTimeout(()=>flush(),800);status('pending','Saved on this device. Syncing…');}
+export async function flush({keepalive=false}={}){clearTimeout(timer);timer=null;if(inFlight){rerun=true;return;}const {getState}=await import('./state.js');const sub=getState().user?.sub;if(!sub||!readyAccounts.has(sub)||blocked.has(sub))return;inFlight=true;
+ try{const snapshot=await buildSnapshot();if(!snapshot)return;
+  if(!versions.has(sub)){try{const remote=await request('/api/state',{withMeta:true});blocked.add(sub);status('conflict','Saved data already exists on the server. Your device changes are still here. Review before syncing.');return;}catch(error){if(error.status!==404)throw error;versions.set(sub,null);}}
+  if(getState().user?.sub!==sub)return;
+  const etag=versions.get(sub);const result=await request('/api/state',{method:'PUT',body:snapshot,headers:etag?{'If-Match':etag}:{},keepalive});if(getState().user?.sub!==sub)return;versions.set(sub,`"${result.updatedAt}"`);status('saved','All changes synced.');
+ }catch(error){if(error.status===409&&/another device|saved data changed|newer data/i.test(error.message)){blocked.add(sub);status('conflict','Another device saved newer data. Your changes are still here. Review before syncing.');}else status('offline',error.message||'Saved on this device. We’ll retry when you reconnect.');}
+ finally{inFlight=false;if(rerun){rerun=false;pushCurrentState();}}
 }
-
-/**
- * Build a snapshot of the current app state to send to the server.
- */
-export async function buildSnapshot() {
-  // Lazily import state to keep the module graph acyclic
-  const { getState } = await import("./state.js");
-  const s = getState();
-  if (!s.user) return null;
-  return {
-    profile: s.profile ?? null,
-    sessions: s.sessions ?? [],
-    plans: s.plans ?? [],
-    drills: s.drills ?? { saved: [], completed: [] },
-    wellness: s.wellness ?? [],
-    selectedSport: s.selectedSport ?? null,
-    calendarMonth: s.calendarMonth ?? null,
-    calendarYear: s.calendarYear ?? null,
-    team: s.team ?? null,
-    roster: s.roster ?? [],
-    defaultVisibility: s.defaultVisibility ?? "private",
-    sharedSessions: s.sharedSessions ?? [],
-  };
-}
-
-/**
- * Fetch the authenticated user's saved state from the server.
- * @returns {Promise<object|null>} snapshot object, or null if none /
- *   not authenticated / server unreachable.
- */
-export async function fetchRemoteState() {
-  const token = await getToken();
-  if (!token) return null;
-
-  try {
-    const res = await fetch(`${apiBase()}/api/state`, {
-      method: "GET",
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) return null;
-    const json = await res.json();
-    return json && json.data ? json.data : null;
-  } catch (err) {
-    console.warn("Fetch remote state failed:", err);
-    return null;
-  }
-}
-
-/**
- * Push the current app state to the server (debounced so rapid
- * saves coalesce into one request).
- */
-export async function pushCurrentState() {
-  const snapshot = await buildSnapshot();
-  if (!snapshot) return;
-
-  const now = Date.now();
-  if (now - lastPush < 800) {
-    scheduleDebouncedFlush();
-    return;
-  }
-  lastPush = now;
-  flushToServer(snapshot);
-}
-
-let flushTimer = null;
-function scheduleDebouncedFlush() {
-  if (flushTimer) return;
-  flushTimer = setTimeout(async () => {
-    flushTimer = null;
-    lastPush = Date.now();
-    const snap = await buildSnapshot();
-    if (snap) flushToServer(snap);
-  }, 800);
-}
-
-async function flushToServer(snapshot, keepalive = false) {
-  const token = await getToken();
-  if (!token) return;
-
-  try {
-    await fetch(`${apiBase()}/api/state`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(snapshot),
-      keepalive,
-    });
-  } catch (err) {
-    // Non-fatal: localStorage still has the data locally
-    console.warn("Push state failed:", err);
-  }
-}
-
-// Flush any pending push before the page unloads
-window.addEventListener("pagehide", () => {
-  if (flushTimer) {
-    clearTimeout(flushTimer);
-    flushTimer = null;
-  }
-  buildSnapshot().then((snap) => {
-    if (snap) flushToServer(snap, true);
-  });
-});
+export async function prepareSyncConflict(){const {getState}=await import('./state.js');const sub=getState().user?.sub;if(!sub)return null;const local=await buildSnapshot();const remote=await request('/api/state',{withMeta:true});if(getState().user?.sub!==sub)return null;return{sub,local,remote:remote.data.data,etag:remote.etag||`"${remote.data.updatedAt}"`};}
+export async function resolveSyncConflict(conflict){const {getState,setState}=await import('./state.js');if(getState().user?.sub!==conflict.sub)throw Error('This account changed. Review again.');const union=(remote,local,key)=>[...new Map([...(remote||[]),...(local||[])].map(item=>[item[key],item])).values()];const merged={...conflict.remote,...conflict.local,sessions:union(conflict.remote.sessions,conflict.local.sessions,'id'),wellness:union(conflict.remote.wellness,conflict.local.wellness,'date'),drills:{...conflict.remote.drills,...conflict.local.drills,saved:[...new Set([...(conflict.remote.drills?.saved||[]),...(conflict.local.drills?.saved||[])])],completed:[...new Set([...(conflict.remote.drills?.completed||[]),...(conflict.local.drills?.completed||[])])]}};try{localStorage.setItem(`optimicse_conflict_backup_${btoa(conflict.sub)}`,JSON.stringify({at:new Date().toISOString(),local:conflict.local,remote:conflict.remote}));}catch{throw Error('There isn’t enough device storage for a conflict backup. Free space before merging.');}setState(merged,{sync:false});versions.set(conflict.sub,conflict.etag);blocked.delete(conflict.sub);await flush();}
+window.addEventListener('online',()=>pushCurrentState());
+window.addEventListener('pagehide',()=>{if(timer)flush({keepalive:true});});

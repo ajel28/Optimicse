@@ -52,6 +52,10 @@ export function validateField(input, rules = []) {
     }
   }
 
+  if(isValid&&value!==""&&input.type==='number'){
+    const n=Number(value);if(!Number.isFinite(n)||(input.min!==''&&n<Number(input.min))||(input.max!==''&&n>Number(input.max))){isValid=false;errorMessage=`Use a value${input.min!==''?' from '+input.min:''}${input.max!==''?' up to '+input.max:''}.`;}
+  }
+  if(isValid&&value&&input.type==='date'&&input.max&&value>input.max){isValid=false;errorMessage='Choose today or an earlier date.';}
   setFieldState(input, isValid, errorMessage);
   return isValid;
 }
@@ -89,6 +93,10 @@ function setFieldState(input, isValid, errorMessage) {
       input.parentNode.insertBefore(errorDisplay, input.nextSibling);
     }
 
+    const id=input.id||`field-${input.name}`;
+    errorDisplay.id=`${id}-error`;
+    errorDisplay.setAttribute('role','alert');
+    input.setAttribute('aria-describedby',`${id}-error`);
     errorDisplay.textContent = errorMessage;
   } else if (errorElement?.classList.contains("input-error")) {
     errorElement.textContent = "";

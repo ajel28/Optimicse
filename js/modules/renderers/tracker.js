@@ -1,5 +1,6 @@
 import { getState, setState, SPORTS } from "../state.js";
 import { button, esc, emptyState, formatDate, sumBy, parseDateLocal } from "../utils.js";
+import { icon, segmented } from "../ui.js";
 import { layout } from "../router.js";
 import { computeLoad, loadTier } from "../load.js";
 import { findToday, soreRegions, SORENESS_REGIONS } from "../wellness.js";
@@ -90,7 +91,7 @@ function weekDaysFor(anchorStr, sessions) {
 
 function currentView() {
   const state = getState();
-  const isMobile = window.matchMedia("(max-width: 767px)").matches;
+  const isMobile = window.matchMedia("(max-width: 640px)").matches;
   return state.calendarView || (isMobile ? "week" : "month");
 }
 
@@ -123,14 +124,8 @@ function sessionCardHtml(s) {
 // Segmented "Just me / Me + Team" toggle. Rendered inside the log form
 // when the player is on a team; absent otherwise.
 export function visibilityToggleHtml(state) {
-  if (!state.team || !state.team.id) return "";
-  const value = state.defaultVisibility === "shared" ? "shared" : "private";
-  const teamName = state.team.name || "team";
-  return `
-    <div class="visibility-toggle" role="radiogroup" aria-label="Who can see this session">
-      <button class="vis-btn${value === "private" ? " is-selected" : ""}" type="button" data-vis="private" role="radio" aria-pressed="${value === "private"}">Just me</button>
-      <button class="vis-btn${value === "shared" ? " is-selected" : ""}" type="button" data-vis="shared" role="radio" aria-pressed="${value === "shared"}">Me + ${esc(teamName)}</button>
-    </div>`;
+ const onTeam=Boolean(state.team?.id);const value=onTeam&&state.defaultVisibility==='shared'?'shared':'private';
+ return `<div class="session-sharing">${segmented('visibility',[{value:'private',label:'Just my tracker'},...(onTeam?[{value:'shared',label:'My tracker + coach'}]:[])],value)}<p class="field-hint" id="sharing-consequence">${value==='shared'?'This session will also be visible to your current coach.':onTeam?'Only you will see this session.':'Only you will see this session. Join a team in Profile to share with a coach.'}</p></div>`;
 }
 
 // Small badge shown on history items when the session is shared.
@@ -139,16 +134,20 @@ export function visibilityBadgeHtml(session) {
   return `<span class="history-visibility" title="Shared with my team">Team</span>`;
 }
 
+export function assignedForDate(date){const output=[];for(const plan of getState().teamPlans||[]){if(!plan.startDate)continue;for(const [week,items]of Object.entries(plan.sessions||{})){for(const item of items){const day=typeof item==='string'?item:item.day;const index=['mon','tue','wed','thu','fri','sat','sun'].indexOf(day);if(index<0)continue;const d=parseDateLocal(plan.startDate);d.setDate(d.getDate()+(Number(week)-1)*7+index);if(toYMD(d)===date)output.push({title:plan.title||'Team plan',intensity:typeof item==='string'?'moderate':item.intensity});}}}return output;}
+function assignedPills(date){return assignedForDate(date).map(item=>`<span class="tracker-planned-pill" title="${esc(item.title)}">${icon('calendar')}${esc(item.intensity)} · planned</span>`).join('');}
+
 function buildDayCell(day) {
   const well = wellnessMap().get(day.date);
   return `
-    <div class="cal-cell ${!day.isCurrentMonth ? "other-month" : ""} ${day.isToday ? "is-today" : ""} ${day.sessions.length > 0 ? "has-sessions" : ""} ${well ? "has-wellness" : ""}" data-date="${day.date}">
+    <div class="cal-cell ${!day.isCurrentMonth ? "other-month" : ""} ${day.isToday ? "is-today" : ""} ${day.sessions.length > 0 ? "has-sessions" : ""} ${well ? "has-wellness" : ""}" data-date="${day.date}" tabindex="0" role="button" aria-label="${day.date}, ${day.sessions.length} logged sessions" aria-haspopup="dialog">
       <div class="cal-cell-head">
         <span class="cal-date ${day.isToday ? "today-dot" : ""}">${day.display}</span>
         ${well ? `<span class="wellness-dot" title="Checked in"></span>` : ""}
         ${day.sessions.length > 0 ? `<span class="cal-count">${day.sessions.length}</span>` : ""}
       </div>
       <div class="cal-sessions">
+        ${assignedPills(day.date)}
         ${day.sessions.slice(0, 3).map(sessionCardHtml).join("")}
         ${day.sessions.length > 3 ? `<div class="cal-more">+${day.sessions.length - 3} more</div>` : ""}
       </div>
@@ -158,7 +157,7 @@ function buildDayCell(day) {
 function buildWeekCell(day) {
   const well = wellnessMap().get(day.date);
   return `
-    <div class="cal-cell cal-cell--week ${day.isToday ? "is-today" : ""} ${day.sessions.length > 0 ? "has-sessions" : ""} ${well ? "has-wellness" : ""}" data-date="${day.date}">
+    <div class="cal-cell cal-cell--week ${day.isToday ? "is-today" : ""} ${day.sessions.length > 0 ? "has-sessions" : ""} ${well ? "has-wellness" : ""}" data-date="${day.date}" tabindex="0" role="button" aria-label="${day.date}, ${day.sessions.length} logged sessions" aria-haspopup="dialog">
       <div class="week-cell-left">
         <span class="week-cell-name">${day.dayName}</span>
         <span class="cal-date ${day.isToday ? "today-dot" : ""}">${day.display}</span>
@@ -166,6 +165,7 @@ function buildWeekCell(day) {
         ${day.sessions.length > 0 ? `<span class="cal-count">${day.sessions.length}</span>` : ""}
       </div>
       <div class="cal-sessions">
+        ${assignedPills(day.date)}
         ${day.sessions.slice(0, 3).map(sessionCardHtml).join("")}
         ${day.sessions.length > 3 ? `<div class="cal-more">+${day.sessions.length - 3} more</div>` : ""}
       </div>
@@ -261,53 +261,25 @@ export function setCalendarView(view) {
 // ── Live updates (no full re-render) ───────────────────────────────
 
 export function refreshTrackerDay(dateStr) {
-  const cell = document.querySelector(`.cal-cell[data-date="${dateStr}"]`);
-  if (!cell) return false;
-  const sessions = sessionsForSport().filter((s) => sessionDay(s) === dateStr);
-  const well = wellnessMap().get(dateStr);
-  const state = getState();
-  const now = new Date();
-  const calMonth = state.calendarMonth ?? now.getMonth();
-  const calYear = state.calendarYear ?? now.getFullYear();
-  const calDays = getCalendarDays(
-    sessionsForSport(),
-    calMonth,
-    calYear
-  ).filter((d) => d.date === dateStr);
-
-  const day = calDays[0];
-  if (day) {
-    cell.className = `cal-cell ${!day.isCurrentMonth ? "other-month" : ""} ${day.isToday ? "is-today" : ""} ${day.sessions.length > 0 ? "has-sessions" : ""} ${well ? "has-wellness" : ""} pulse`;
-    cell.innerHTML = `<div class="cal-cell-head">
-      <span class="cal-date ${day.isToday ? "today-dot" : ""}">${day.display}</span>
-      ${well ? `<span class="wellness-dot" title="Checked in"></span>` : ""}
-      ${day.sessions.length > 0 ? `<span class="cal-count">${day.sessions.length}</span>` : ""}
-    </div>
-    <div class="cal-sessions">
-      ${day.sessions.slice(0, 3).map(sessionCardHtml).join("")}
-      ${day.sessions.length > 3 ? `<div class="cal-more">+${day.sessions.length - 3} more</div>` : ""}
-    </div>`;
-  }
-  // Clear the pulse so it can replay on later saves
-  setTimeout(() => cell.classList.remove("pulse"), 1000);
-  return true;
+ const cell=document.querySelector(`.cal-cell[data-date="${dateStr}"]`);if(!cell)return false;
+ const state=getState();let day;
+ if(currentView()==='week')day=weekDaysFor(state.calendarAnchor||todayStr(),sessionsForSport()).find(d=>d.date===dateStr);
+ else{const cal=getCalendarState();day=getCalendarDays(sessionsForSport(),cal.month,cal.year).find(d=>d.date===dateStr);}
+ if(!day)return false;
+ const template=document.createElement('template');template.innerHTML=currentView()==='week'?buildWeekCell(day):buildDayCell(day);const replacement=template.content.firstElementChild;replacement.classList.add('pulse');const hadFocus=cell===document.activeElement;cell.replaceWith(replacement);if(hadFocus)replacement.focus({preventScroll:true});setTimeout(()=>replacement.classList.remove('pulse'),1000);return true;
 }
 
 export function refreshTrackerStats() {
-  const state = getState();
-  const now = new Date();
-  const calMonth = state.calendarMonth ?? now.getMonth();
-  const calYear = state.calendarYear ?? now.getFullYear();
-  const sessions = sessionsForSport();
-  const { monthSessions, totalLoad, avgLoad } = statsForMonth(sessions, calMonth, calYear);
+ const el=document.getElementById('weekly-summary');if(el)el.innerHTML=weeklySummaryHtml(sessionsForSport());
+}
 
-  const values = document.querySelectorAll(".stats-grid .stat-value");
-  if (values.length === 4) {
-    values[0].innerHTML = `${monthSessions.length}<small>sessions</small>`;
-    values[1].innerHTML = `${sumBy(monthSessions, "distance").toFixed(1)}<small>km total</small>`;
-    values[2].innerHTML = `${totalLoad.toLocaleString()}<small>total load</small>`;
-    values[3].innerHTML = `${avgLoad}<small>avg load</small>`;
-  }
+function weeklySummaryHtml(sessions){
+ const days=weekDaysFor(todayStr(),sessions);const thisWeek=days.flatMap(d=>d.sessions);const minutes=thisWeek.reduce((n,s)=>n+Number(s.duration||0),0);const load=thisWeek.reduce((n,s)=>n+computeLoad(s),0);
+ const previous=weekDaysFor(toYMD(new Date(parseDateLocal(todayStr()).getTime()-7*86400000)),sessions).flatMap(d=>d.sessions).reduce((n,s)=>n+computeLoad(s),0);const trend=previous?Math.round((load-previous)/previous*100):null;
+ const dates=new Set(sessions.map(sessionDay));let streak=0;const cursor=parseDateLocal(todayStr());if(!dates.has(toYMD(cursor)))cursor.setDate(cursor.getDate()-1);while(dates.has(toYMD(cursor))){streak++;cursor.setDate(cursor.getDate()-1);}
+ const loads=days.map(d=>d.sessions.reduce((n,s)=>n+computeLoad(s),0));const max=Math.max(...loads,1);const line=loads.map((v,i)=>`${i===0?'M':'L'}${i*16},${30-v/max*26}`).join(' ');
+ const spark=`<svg class="mini-spark" viewBox="0 0 96 32" aria-hidden="true"><path d="${line}"/></svg>`;
+ return [['Weekly load',load.toLocaleString(),'Your logged work'],['Sessions',String(thisWeek.length),`${minutes} minutes this week`],['Streak',String(streak),`day${streak===1?'':'s'} with training`],['Load trend',trend===null?'—':`${trend>0?'+':''}${trend}%`,trend===null?'Log a previous week to compare':'Compared with last week']].map(([label,value,hint])=>`<article class="stat-card"><span>${label}</span><strong class="stat-value">${value}</strong>${spark}<small>${hint}</small></article>`).join('');
 }
 
 export function prependHistoryItem(session) {
@@ -349,6 +321,8 @@ export function refreshWeeklyStrip() {
   const el = document.querySelector("#week-strip");
   if (!el) return false;
   el.innerHTML = weeklyStripHtml(sessionsForSport());
+  const minutes=weekDaysFor(todayStr(),sessionsForSport()).flatMap(d=>d.sessions).reduce((n,s)=>n+Number(s.duration||0),0);
+  const progress=document.getElementById("weekly-goal-progress");if(progress){progress.value=Math.min(minutes,Number(progress.max));const text=progress.parentElement.querySelector("span");if(text)text.textContent=`${minutes} minutes logged`;}
   return true;
 }
 
@@ -358,7 +332,7 @@ function sleepPickerHtml(value) {
   return [1, 2, 3, 4, 5]
     .map(
       (n) =>
-        `<button type="button" class="sleep-btn${value === n ? " is-selected" : ""}" data-sleep="${n}" aria-pressed="${value === n}" role="radio">${n}</button>`
+        `<button type="button" class="sleep-btn${value === n ? " is-selected" : ""}" data-sleep="${n}" aria-pressed="${value === n}" role="radio" aria-checked="${value === n}" tabindex="${value===n||(!value&&n===1)?0:-1}">${n}</button>`
     )
     .join("");
 }
@@ -423,111 +397,19 @@ export function pbBannerHtml(broke) {
 }
 
 export function renderTracker() {
-  const state = getState();
-  const sport = state.selectedSport || SPORTS[0];
-  const sessions = sessionsForSport();
-
-  const now = new Date();
-  const calMonth = state.calendarMonth ?? now.getMonth();
-  const calYear = state.calendarYear ?? now.getFullYear();
-
-  const view = currentView();
-  const calendarDays =
-    view === "week"
-      ? weekDaysFor(state.calendarAnchor || todayStr(), sessions)
-      : getCalendarDays(sessions, calMonth, calYear);
-  const { monthSessions, totalLoad, avgLoad } = statsForMonth(sessions, calMonth, calYear);
-
-  return layout(
-    "Session tracker",
-    "01 / Player workspace",
-    `<div class="toolbar">
-      <label class="label">Sport</label>
-      <select id="sport-select">
-        ${SPORTS.map(
-          (s) => `<option ${s === sport ? "selected" : ""}>${esc(s)}</option>`
-        ).join("")}
-      </select>
-      <button class="button button--secondary" id="export-csv" type="button">Export history &darr;</button>
-    </div>
-
-    <div class="tracker-layout">
-      <div class="tracker-main">
-        <div class="section-tabs" role="tablist" aria-label="Tracker views">
-          <button class="tab-btn is-current" type="button" data-tab-group="cal" data-tab-target="calendar-panel">Calendar</button>
-          <button class="tab-btn" type="button" data-tab-group="cal" data-tab-target="history-panel">History</button>
-        </div>
-        <section class="panel calendar-panel" id="calendar-panel" data-tab-panel="cal">
-          <div class="calendar-nav">
-            <button class="icon-button" id="cal-prev" type="button" aria-label="Previous">&larr;</button>
-            <div class="calendar-nav-center">
-              <h2 class="calendar-title">${view === "week" ? weekLabel(state.calendarAnchor || todayStr()) : monthLabel(calMonth, calYear)}</h2>
-              <div class="view-toggle" aria-label="Calendar view">
-                <button class="view-toggle-btn ${view === "week" ? "is-active" : ""}" data-cal-view="week" type="button">Week</button>
-                <button class="view-toggle-btn ${view === "month" ? "is-active" : ""}" data-cal-view="month" type="button">Month</button>
-              </div>
-            </div>
-            <button class="icon-button" id="cal-next" type="button" aria-label="Next">&rarr;</button>
-          </div>
-          <div class="calendar-grid">
-            <div class="calendar-header">
-              ${view === "week"
-                ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<div class="cal-day-name">${d}</div>`).join("")
-                : `<div class="cal-day-name">Sun</div>
-              <div class="cal-day-name">Mon</div>
-              <div class="cal-day-name">Tue</div>
-              <div class="cal-day-name">Wed</div>
-              <div class="cal-day-name">Thu</div>
-              <div class="cal-day-name">Fri</div>
-              <div class="cal-day-name">Sat</div>`}
-            </div>
-            <div class="calendar-body ${view === "week" ? "is-week" : ""}">
-              ${(view === "week" ? calendarDays.map(buildWeekCell) : calendarDays.map(buildDayCell)).join("")}
-            </div>
-          </div>
-        </section>
-        <section class="panel history-panel" id="history-panel" data-tab-panel="cal" hidden>
-          <div class="panel-heading">
-            <h2>Session history</h2>
-          </div>
-          ${
-            sessions.length
-              ? `<div class="history-list">${sessions
-                  .slice()
-                  .reverse()
-                  .map(historyItemHtml)
-                  .join("")}</div>`
-              : emptyState(
-                  "No sessions yet",
-                  "Log your first session to start building your history.",
-                  button("Add session", "tracker")
-                )
-          }
-        </section>
-      </div>
-
-      <div class="tracker-sidebar">
-        ${wellnessCardHtml()}
-
-        <div class="section-tabs" role="tablist" aria-label="Log options">
-          <button class="tab-btn is-current" type="button" data-tab-group="log" data-tab-target="log-panel">Log session</button>
-          <button class="tab-btn" type="button" data-tab-group="log" data-tab-target="week-panel">This week</button>
-        </div>
-
-        <section class="panel log-panel" id="log-panel" data-tab-panel="log">
-          <div class="panel-heading">
-            <div>
-              <span class="eyebrow">Log your performance</span>
-              <h2>New session</h2>
-            </div>
-            <span class="badge">${esc(sport)}</span>
-          </div>
+ const state=getState();if(state.user?.role==='coach')return layout('Team workspace','Coach',`<section class="panel"><h2>Your team is over here.</h2><p>Manage players and plan the week from your team workspace.</p>${button('Open team','team')}</section>`);
+ const sport=state.selectedSport||SPORTS[0];const sessions=sessionsForSport();const cal=getCalendarState();const view=currentView();const days=view==='week'?weekDaysFor(state.calendarAnchor||todayStr(),sessions):getCalendarDays(sessions,cal.month,cal.year);
+ const minutes=weekDaysFor(todayStr(),sessions).flatMap(d=>d.sessions).reduce((n,s)=>n+Number(s.duration||0),0);const goal=state.trainingGoalMinutes||180;
+ return layout('Your training, in view.','Tracker',`
+ <div class="tracker-top"><div class="sport-chips" aria-label="Choose sport">${SPORTS.map(name=>`<button class="ui-chip" type="button" data-sport="${esc(name)}" aria-pressed="${name===sport}">${esc(name)}</button>`).join('')}</div><label class="sr-only" for="sport-select">Sport</label><select id="sport-select" hidden>${SPORTS.map(name=>`<option ${name===sport?'selected':''}>${esc(name)}</option>`).join('')}</select><button class="button button--ghost" id="export-csv" type="button">${icon('upload')}Export history</button></div>
+ <section class="weekly-summary" id="weekly-summary" aria-label="This week's training">${weeklySummaryHtml(sessions)}</section>
+ <div class="tracker-layout"><div class="tracker-main"><div class="section-tabs" role="tablist" aria-label="Tracker views"><button class="tab-btn is-current" type="button" role="tab" aria-selected="true" aria-controls="calendar-panel" data-tab-group="cal" data-tab-target="calendar-panel">Calendar</button><button class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="history-panel" tabindex="-1" data-tab-group="cal" data-tab-target="history-panel">History</button></div><section class="panel calendar-panel" id="calendar-panel" data-tab-panel="cal" role="tabpanel"><div class="calendar-nav"><button class="icon-button" id="cal-prev" type="button" aria-label="Previous ${view}">${icon('arrow')}</button><div class="calendar-nav-center"><h2 class="calendar-title">${view==='week'?weekLabel(state.calendarAnchor||todayStr()):monthLabel(cal.month,cal.year)}</h2><div class="view-toggle" aria-label="Calendar view"><button class="view-toggle-btn ${view==='week'?'is-active':''}" data-cal-view="week" aria-pressed="${view==='week'}" type="button">Week</button><button class="view-toggle-btn ${view==='month'?'is-active':''}" data-cal-view="month" aria-pressed="${view==='month'}" type="button">Month</button></div></div><button class="icon-button" id="cal-next" type="button" aria-label="Next ${view}">${icon('arrow')}</button></div><div class="calendar-grid"><div class="calendar-header" ${view==='week'?'hidden':''}>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="cal-day-name">${d}</div>`).join('')}</div><div class="calendar-body ${view==='week'?'is-week':''}">${days.map(view==='week'?buildWeekCell:buildDayCell).join('')}</div></div>${!sessions.length?'<p class="calendar-empty">Your first session will appear here. Start with the form alongside.</p>':''}</section><section class="panel history-panel" id="history-panel" data-tab-panel="cal" role="tabpanel" hidden><div class="panel-heading"><h2>Session history</h2></div>${sessions.length?`<div class="history-list">${sessions.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(historyItemHtml).join('')}</div>`:emptyState('Your history starts here','Log a session to keep the work in view.','<button class="button button--secondary" type="button" data-focus-session>Add a session</button>')}</section><section class="panel weekly-target"><div class="section-title">${icon('calendar')}<h2>A little structure for the week</h2></div><p>Set a time target for your own planning. It is not a prescribed training volume.</p><label class="field-label" for="weekly-goal">Weekly minutes <output id="weekly-goal-output">${goal}</output></label><input id="weekly-goal" type="range" min="30" max="1200" step="30" value="${goal}"><div class="goal-meter"><progress id="weekly-goal-progress" max="${goal}" value="${Math.min(minutes,goal)}" aria-label="Logged minutes toward your weekly target"></progress><span>${minutes} minutes logged</span></div><div class="week-strip" id="week-strip">${weeklyStripHtml(sessions)}</div></section>${wellnessCardHtml()}</div><aside class="tracker-sidebar"><section class="panel log-panel" id="log-panel"><div class="panel-heading"><div><span class="eyebrow">One session at a time</span><h2>Log the work</h2></div><span class="badge">${esc(sport)}</span></div>
           <form id="session-form" class="data-form" novalidate>
             ${visibilityToggleHtml(state)}
             <div class="form-row">
               <div class="form-field">
                 <label class="field-label" for="f-date">Date</label>
-                <input class="field-input" id="f-date" name="date" type="date" value="${todayStr()}" data-validate="required">
+                <input class="field-input" id="f-date" name="date" type="date" value="${todayStr()}" max="${todayStr()}" data-validate="required,date">
               </div>
               <div class="form-field">
                 <label class="field-label" for="f-distance">Distance</label>
@@ -541,7 +423,7 @@ export function renderTracker() {
               <div class="form-field">
                 <label class="field-label" for="f-duration">Duration</label>
                 <div class="field-unit-wrap">
-                  <input class="field-input" id="f-duration" name="duration" type="number" min="0" step="1" placeholder="0" data-validate="number,positive">
+                  <input class="field-input" id="f-duration" name="duration" type="number" min="1" max="720" step="1" placeholder="45" data-validate="required,number,positive">
                   <span class="field-unit">min</span>
                 </div>
               </div>
@@ -610,39 +492,8 @@ export function renderTracker() {
               <label class="field-label" for="f-notes">Notes</label>
               <textarea class="field-input field-textarea" id="f-notes" name="notes" rows="2" placeholder="Recovery session, away game..."></textarea>
             </div>
-            <button class="button button--primary form-submit" id="session-submit" type="submit">Save session <span>&rarr;</span></button>
+            <button class="button button--primary form-submit" id="session-submit" type="submit">Save session ${icon("check")}</button>
             <div class="form-message" id="session-message" role="status"></div>
           </form>
-        </section>
-
-        <section class="panel week-panel" id="week-panel" data-tab-panel="log" hidden>
-          <span class="eyebrow">This week</span>
-          <h2 class="week-panel-title">Weekly load</h2>
-          <div class="week-strip" id="week-strip">
-            ${weeklyStripHtml(sessions)}
-          </div>
-          <p class="week-panel-hint">Daily training load, summed from your logged sessions. Higher numbers mean tougher days &mdash; balance them with recovery.</p>
-        </section>
-
-        <section class="panel stats-panel">
-          <span class="eyebrow">This month</span>
-          <div class="stats-grid">
-            <div class="stat-card">
-              <div class="stat-value">${monthSessions.length}<small>sessions</small></div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-value">${sumBy(monthSessions, "distance").toFixed(1)}<small>km total</small></div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-value">${totalLoad.toLocaleString()}<small>total load</small></div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-value">${avgLoad}<small>avg load</small></div>
-            </div>
-          </div>
-        </section>
-      </div>
-    </div>
-  `
-  );
+ </section></aside></div>`);
 }

@@ -4,6 +4,9 @@
  * to prevent memory leaks and duplicate listener issues
  */
 
+import { icon, openDialog, bindUI, confirmDialog } from "./ui.js";
+import { request } from "./api.js";
+import { cropPhoto } from "./photoCrop.js";
 import { navigate, showToast } from "./router.js";
 import { getState, setState, switchUser, SPORTS, DRILLS } from "./state.js";
 import { debounce, esc, parseDateLocal } from "./utils.js";
@@ -14,7 +17,7 @@ import { saveToday } from "./wellness.js";
 import { newPBs } from "./alerts.js";
 import { refreshAiInsights } from "./renderers/insights.js";
 import { planForWeek, activeWeek, hydrateRosterTiles, rosterTileHtml, playerDetailHtml } from "./renderers/planner.js";
-import { calState, currentCalWeek, addPlannedSession, movePlannedSession, refreshCoachCalPanel } from "./renderers/coachCalendar.js";
+import { calState, currentCalWeek, addPlannedSession, movePlannedSession, refreshCoachCalPanel, removePlannedSession, changePlannedIntensity, copyPreviousWeek } from "./renderers/coachCalendar.js";
 import { isNative, pickPhoto } from "./native.js";
 import { computeLoad } from "./load.js";
 import { toggle as toggleTheme } from "./theme.js";
@@ -103,6 +106,7 @@ function setFieldInputError(input, message) {
 
 export function bindEvents(route) {
   const cleanupFunctions = [];
+  cleanupFunctions.push(bindUI(document.getElementById("app")));
 
   // Global menu toggle for mobile
   const menuButton = document.querySelector("#menu-button");
@@ -168,12 +172,12 @@ export function bindEvents(route) {
     navAvatar.addEventListener("click", toggleDropdown);
     document.addEventListener("click", closeDropdown);
     navDropdown.addEventListener("click", (e) => e.stopPropagation());
-    navAvatar.addEventListener("keydown", handleDropdownKey);
+    document.addEventListener("keydown", handleDropdownKey);
 
     cleanupFunctions.push(() => {
       navAvatar.removeEventListener("click", toggleDropdown);
       document.removeEventListener("click", closeDropdown);
-      navAvatar.removeEventListener("keydown", handleDropdownKey);
+      document.removeEventListener("keydown", handleDropdownKey);
     });
   }
 
@@ -223,11 +227,20 @@ export function bindEvents(route) {
 }
 
 function bindTrackerEvents(cleanupFunctions) {
+  const root=document.getElementById('app');
+  const extraClick=event=>{const sport=event.target.closest('[data-sport]');if(sport){const select=document.getElementById('sport-select');select.value=sport.dataset.sport;select.dispatchEvent(new Event('change',{bubbles:true}));}if(event.target.closest('[data-focus-session]'))document.getElementById('f-date')?.focus();const cell=event.target.closest('.cal-cell');if(cell){const sessions=(getState().sessions||[]).filter(s=>String(s.date).slice(0,10)===cell.dataset.date&&s.sport===getState().selectedSport);openDialog({title:new Date(cell.dataset.date+'T12:00:00').toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'}),content:sessions.length?sessions.map(s=>`<article class="day-detail"><strong>${esc(s.duration)} minutes · ${esc(s.distance)} km</strong><p>${esc(s.notes||'Training session')}</p><span class="badge">${s.visibility==='shared'?'Shared with coach':'Private session'}</span></article>`).join(''):'<p>No sessions logged for this day.</p>'});}};
+  const extraKey=event=>{if(event.target.matches('.cal-cell')&&['Enter',' '].includes(event.key)){event.preventDefault();event.target.click();}if(event.target.matches('.sleep-btn')&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const buttons=[...document.querySelectorAll('.sleep-btn')];const index=buttons.indexOf(event.target);const next=event.key==='Home'?0:event.key==='End'?4:(index+(event.key==='ArrowRight'?1:-1)+5)%5;buttons[next].click();buttons[next].focus();}};
+  const extraChange=event=>{if(event.target.name==='visibility'){const shared=event.target.value==='shared';setState({defaultVisibility:shared?'shared':'private'});document.getElementById('sharing-consequence').textContent=shared?'This session will also be visible to your current coach.':'Only you will see this session.';}};
+  const goal=document.getElementById('weekly-goal');const updateGoal=()=>{document.getElementById('weekly-goal-output').textContent=goal.value;document.getElementById('weekly-goal-progress').max=goal.value;setState({trainingGoalMinutes:Number(goal.value)});refreshWeeklyStrip();};goal?.addEventListener('input',updateGoal);
+  root.addEventListener('click',extraClick);root.addEventListener('keydown',extraKey);root.addEventListener('change',extraChange);cleanupFunctions.push(()=>{root.removeEventListener('click',extraClick);root.removeEventListener('keydown',extraKey);root.removeEventListener('change',extraChange);goal?.removeEventListener('input',updateGoal);});
+
   const sportSelect = document.querySelector("#sport-select");
   const sessionForm = document.querySelector("#session-form");
   const exportCsv = document.querySelector("#export-csv");
   const calPrev = document.querySelector("#cal-prev");
   const calNext = document.querySelector("#cal-next");
+  const draft=getState().sessionDraft;if(draft?.duration){const input=document.getElementById('f-duration');if(input&&!input.value)input.value=draft.duration;setState({sessionDraft:null},{sync:false});}
+
 
   // Session visibility toggle (Just me / Me + Team)
   const visBtns = document.querySelectorAll(".visibility-toggle .vis-btn");
@@ -273,9 +286,10 @@ function bindTrackerEvents(cleanupFunctions) {
 
     sleepBtns.forEach((btn) => {
       const handleSleep = () => {
-        sleepBtns.forEach((b) => { b.classList.remove("is-selected"); b.setAttribute("aria-pressed", "false"); });
+        sleepBtns.forEach((b) => { b.classList.remove("is-selected"); b.setAttribute("aria-pressed", "false"); b.setAttribute("aria-checked","false"); b.tabIndex=-1; });
         btn.classList.add("is-selected");
         btn.setAttribute("aria-pressed", "true");
+        btn.setAttribute("aria-checked","true");btn.tabIndex=0;
       };
       btn.addEventListener("click", handleSleep);
       cleanupFunctions.push(() => btn.removeEventListener("click", handleSleep));
@@ -367,7 +381,7 @@ function bindTrackerEvents(cleanupFunctions) {
       }
       const state = getState();
       setState({ ...state, selectedSport: sportSelect.value });
-      window.dispatchEvent(new Event("sport-changed"));
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
     };
 
     sportSelect.addEventListener("change", handleSportChange);
@@ -436,15 +450,18 @@ function bindTrackerEvents(cleanupFunctions) {
         accelerations: parseFloat(formData.get("accelerations")) || 0,
         decelerations: parseFloat(formData.get("decelerations")) || 0,
         notes: formData.get("notes") || "",
-        visibility: state.defaultVisibility || "private",
+        visibility: state.team?.id && formData.get("visibility")==="shared" ? "shared" : "private",
       };
       session.load = computeLoad(session);
 
-      const sessions = state.sessions || [];
-      sessions.push(session);
+      const sessions = [...(state.sessions || []),session];
       setState({ ...state, sessions });
 
+      window.dispatchEvent(new CustomEvent("optimicse-training-changed"));
       sessionForm.reset();
+      sessionForm.querySelectorAll('input[name="visibility"]').forEach(input=>{input.checked=input.value===session.visibility;input.defaultChecked=input.checked;});
+      const sharing=document.getElementById('sharing-consequence');if(sharing)sharing.textContent=session.visibility==='shared'?'This session will also be visible to your current coach.':'Only you will see this session.';
+      if(getState().defaultVisibility!==session.visibility)setState({defaultVisibility:session.visibility});
       // Default the date field back to today so it's never empty
       const dateField = document.querySelector("#f-date");
       if (dateField) dateField.value = todayStr();
@@ -454,6 +471,8 @@ function bindTrackerEvents(cleanupFunctions) {
       refreshTrackerStats();
       prependHistoryItem(session);
       refreshWeeklyStrip();
+      document.querySelector(".calendar-empty")?.remove();
+      const message=document.getElementById("session-message");if(message)message.textContent=session.visibility==="shared"?"Saved to your tracker and shared with your coach.":"Saved privately to your tracker.";
 
       // Celebrate any personal records this session just broke
       const broke = newPBs(session, previousSessions);
@@ -511,10 +530,10 @@ function bindTrackerEvents(cleanupFunctions) {
         s.heartMax,
         s.accelerations,
         s.decelerations,
-        `"${s.notes}"`,
+        s.notes || "",
       ]);
 
-      const csv = [headers, ...rows].map((row) => row.join(",")).join("\n");
+      const csv = [headers, ...rows].map(row=>row.map(value=>{let text=String(value??"");if(/^[=+@-]/.test(text))text="\'"+text;return `"${text.replaceAll('"','""')}"`;}).join(",")).join("\n");
       const blob = new Blob([csv], { type: "text/csv" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -538,15 +557,16 @@ function bindTrackerEvents(cleanupFunctions) {
     const handleTab = () => {
       const group = btn.dataset.tabGroup;
       tabBtns.forEach((b) => {
-        if (b.dataset.tabGroup === group) b.classList.remove("is-current");
+        if (b.dataset.tabGroup === group) {b.classList.remove("is-current");b.setAttribute("aria-selected","false");b.tabIndex=-1;}
       });
       document.querySelectorAll(`[data-tab-panel="${group}"]`).forEach((p) => { p.hidden = true; });
       const panel = document.querySelector(`#${btn.dataset.tabTarget}`);
       if (panel) panel.hidden = false;
-      btn.classList.add("is-current");
+      btn.classList.add("is-current");btn.setAttribute("aria-selected","true");btn.tabIndex=0;
     };
-    btn.addEventListener("click", handleTab);
-    cleanupFunctions.push(() => btn.removeEventListener("click", handleTab));
+    const key=event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const peers=[...tabBtns].filter(b=>b.dataset.tabGroup===btn.dataset.tabGroup);const index=peers.indexOf(btn);const next=event.key==='Home'?0:event.key==='End'?peers.length-1:(index+(event.key==='ArrowRight'?1:-1)+peers.length)%peers.length;peers[next].click();peers[next].focus();}};
+    btn.addEventListener('keydown',key);btn.addEventListener("click", handleTab);
+    cleanupFunctions.push(() => {btn.removeEventListener("click", handleTab);btn.removeEventListener('keydown',key);});
   });
 
   // Advanced metrics: live "n filled" counter
@@ -573,6 +593,12 @@ function bindTrackerEvents(cleanupFunctions) {
 }
 
 function bindDevelopmentEvents(cleanupFunctions) {
+ const app=document.getElementById('app');
+ const extra=event=>{const play=event.target.closest('[data-play-video]');if(play){const source=play.dataset.playVideo;if(!/^https:\/\/www\.youtube\.com\/embed\/[A-Za-z0-9_-]+$/.test(source)){showToast('This video is unavailable. Try another drill.');return;}const dialog=openDialog({title:play.dataset.videoTitle,content:`<div class="video-loading skeleton" role="status" aria-label="Loading drill video"></div><iframe class="drill-modal-video" title="${esc(play.dataset.videoTitle)}" src="${esc(source)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe><p class="field-hint">Video from the original publisher. If embedded playback is unavailable, open the original source below.</p><a class="text-link" href="${esc(source.replace('/embed/','/watch?v='))}" target="_blank" rel="noopener noreferrer">Open original video ${icon('arrow')}</a>`});const frame=dialog.querySelector('iframe');frame.addEventListener('load',()=>dialog.querySelector('.video-loading')?.remove(),{once:true});setTimeout(()=>dialog.isConnected&&dialog.querySelector('.video-loading')?.remove(),10000);}if(event.target.closest('[data-show-library]'))document.getElementById('drill-library')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});};app.addEventListener('click',extra);cleanupFunctions.push(()=>app.removeEventListener('click',extra));
+ const custom=document.getElementById('custom-focus-form');if(custom){const add=event=>{event.preventDefault();if(!requireAuth())return;const input=custom.querySelector('input');const area=input.value.trim();if(!area)return;const state=getState();setState({drills:{...state.drills,customAreas:[...new Set([...(state.drills.customAreas||[]),area])],focus:[...new Set([...(state.drills.focus||[]),area])]}});window.dispatchEvent(new HashChangeEvent('hashchange'));};custom.addEventListener('submit',add);cleanupFunctions.push(()=>custom.removeEventListener('submit',add));}
+ const imageError=event=>{if(event.target.matches('[data-video-thumb]')){event.target.hidden=true;}};app.addEventListener('error',imageError,true);cleanupFunctions.push(()=>app.removeEventListener('error',imageError,true));
+ const keys=event=>{const target=event.target.closest('[data-dev-mode]');if(!target||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const tabs=[...document.querySelectorAll('[data-dev-mode]')];const i=tabs.indexOf(target);const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(i+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;tabs[next].click();requestAnimationFrame(()=>document.querySelectorAll('[data-dev-mode]')[next]?.focus());};app.addEventListener('keydown',keys);cleanupFunctions.push(()=>app.removeEventListener('keydown',keys));
+
   const filterBar = document.querySelector("#filter-bar");
   const clearButton = document.querySelector("#filter-clear");
   const drillActions = document.querySelectorAll("[data-drill-action]");
@@ -785,265 +811,29 @@ function bindNutritionEvents(cleanupFunctions) {
 }
 
 function bindPlannerEvents(cleanupFunctions) {
-  const weekTabs = document.querySelectorAll(".week-tabs .tab");
-  const dayCells = document.querySelectorAll(".day-cell");
-  const savePlanButton = document.querySelector("#save-plan");
-
-  // Roster tiles: hydrate skeletons on load, click-through + refresh
-  if (document.querySelector("#roster-tiles")) {
-    hydrateRosterTiles().then(() => {
-      refreshCoachCalPanel(planForWeek(activeWeek()));
-    }).catch(() => {
-      const panel = document.querySelector("#coach-cal-panel");
-      if (panel) panel.classList.remove("coach-cal-loading");
-    });
-
-    const refreshBtn = document.querySelector("#roster-refresh");
-    if (refreshBtn) {
-      const handleRefresh = () => {
-        refreshBtn.disabled = true;
-        hydrateRosterTiles().finally(() => { refreshBtn.disabled = false; });
-      };
-      refreshBtn.addEventListener("click", handleRefresh);
-      cleanupFunctions.push(() => refreshBtn.removeEventListener("click", handleRefresh));
-    }
-
-    const handleTileClick = (e) => {
-      const tile = e.target.closest(".roster-tile");
-      if (!tile) return;
-      const state = getState();
-      const member = (state.roster || []).find((m) => m.sub === tile.dataset.playerSub);
-      if (!member) return;
-      const playerSessions = (state.sharedSessions || []).filter((s) => s.playerSub === member.sub);
-      const detail = document.querySelector("#player-detail");
-      if (detail) {
-        detail.innerHTML = playerDetailHtml(member, playerSessions);
-        detail.hidden = false;
-      }
-    };
-    document.querySelector("#roster-tiles")?.addEventListener("click", handleTileClick);
-    cleanupFunctions.push(() => document.querySelector("#roster-tiles")?.removeEventListener("click", handleTileClick));
-
-    const handleDetailClose = (e) => {
-      if (e.target.closest("#player-detail-close")) {
-        const detail = document.querySelector("#player-detail");
-        if (detail) detail.hidden = true;
-      }
-    };
-    document.querySelector("#player-detail")?.addEventListener("click", handleDetailClose);
-    cleanupFunctions.push(() => document.querySelector("#player-detail")?.removeEventListener("click", handleDetailClose));
-  }
-
-  // Coach planning calendar: week nav, scope, add, drag-and-drop
-  const calPanel = document.querySelector("#coach-cal-panel");
-  if (calPanel) {
-    const rerenderPlanner = () => {
-      const appEl = document.querySelector("#app");
-      const y = appEl ? appEl.scrollTop : 0;
-      window.dispatchEvent(new HashChangeEvent("hashchange"));
-      requestAnimationFrame(() => { if (appEl) appEl.scrollTop = y; });
-    };
-
-    let dragDay = null;
-    const persistPlan = (plan) => {
-      setState({ ...getState(), plans: upsertPlan(plan) });
-    };
-
-    const handleCalClick = (e) => {
-      // Week navigation
-      const nav = e.target.closest("[data-cal-nav]");
-      if (nav) {
-        if (!requireAuth()) return;
-        const plan = planForWeek(activeWeek());
-        const next = Math.max(1, Math.min(4, currentCalWeek(plan) + Number(nav.dataset.calNav)));
-        plan.activeWeek = next;
-        plan.updatedAt = new Date().toISOString();
-        persistPlan(plan);
-        showToast(`Viewing week ${next}`);
-        rerenderPlanner();
-        return;
-      }
-      // Add a planned session to an empty cell
-      const add = e.target.closest(".coach-cal-add");
-      if (add) {
-        if (!requireAuth()) return;
-        const plan = planForWeek(activeWeek());
-        const res = addPlannedSession(plan, add.dataset.day, "moderate");
-        if (res) {
-          plan.updatedAt = new Date().toISOString();
-          persistPlan(plan);
-          showToast("Session planned");
-          rerenderPlanner();
-        }
-        return;
-      }
-      // Scope toggle
-      const scope = e.target.closest(".cc-scope-btn");
-      if (scope) {
-        calState.scope = scope.dataset.scope;
-        calState.player = "";
-        rerenderPlanner();
-        return;
-      }
-      // Dragging a plan card clears its drop state
-      if (e.target.closest(".coach-cal-card")) {
-        calPanel.querySelectorAll(".coach-cal-slot.is-over").forEach((s) => s.classList.remove("is-over"));
-      }
-    };
-    calPanel.addEventListener("click", handleCalClick);
-
-    const handleCalChange = (e) => {
-      if (e.target && e.target.id === "coach-cal-player") {
-        calState.player = e.target.value;
-        rerenderPlanner();
-      }
-    };
-    calPanel.addEventListener("change", handleCalChange);
-
-    const handleDragStart = (e) => {
-      const card = e.target.closest(".coach-cal-card");
-      if (!card) return;
-      dragDay = card.dataset.day;
-      e.dataTransfer.setData("text/plain", dragDay);
-      e.dataTransfer.effectAllowed = "move";
-      card.classList.add("is-dragging");
-    };
-    calPanel.addEventListener("dragstart", handleDragStart);
-
-    const handleDragOver = (e) => {
-      const slot = e.target.closest(".coach-cal-slot");
-      if (!slot || !dragDay) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = "move";
-      slot.classList.add("is-over");
-    };
-    calPanel.addEventListener("dragover", handleDragOver);
-
-    const handleDragLeave = (e) => {
-      const slot = e.target.closest(".coach-cal-slot");
-      if (slot) slot.classList.remove("is-over");
-    };
-    calPanel.addEventListener("dragleave", handleDragLeave);
-
-    const handleDrop = (e) => {
-      calPanel.querySelectorAll(".coach-cal-slot.is-over").forEach((s) => s.classList.remove("is-over"));
-      const slot = e.target.closest(".coach-cal-slot");
-      if (!slot || !dragDay) return;
-      e.preventDefault();
-      if (slot.dataset.day === dragDay) return;
-      if (!requireAuth()) return;
-      const plan = planForWeek(activeWeek());
-      const res = movePlannedSession(plan, dragDay, slot.dataset.day);
-      if (res && !res.conflict) {
-        plan.updatedAt = new Date().toISOString();
-        persistPlan(plan);
-        showToast("Session moved");
-        rerenderPlanner();
-      } else if (res && res.conflict) {
-        showToast("That day already has a planned session");
-      }
-    };
-    calPanel.addEventListener("drop", handleDrop);
-
-    const handleDragEnd = (e) => {
-      const card = e.target.closest(".coach-cal-card");
-      if (card) card.classList.remove("is-dragging");
-      dragDay = null;
-    };
-    calPanel.addEventListener("dragend", handleDragEnd);
-
-    cleanupFunctions.push(() => {
-      calPanel.removeEventListener("click", handleCalClick);
-      calPanel.removeEventListener("change", handleCalChange);
-      calPanel.removeEventListener("dragstart", handleDragStart);
-      calPanel.removeEventListener("dragover", handleDragOver);
-      calPanel.removeEventListener("dragleave", handleDragLeave);
-      calPanel.removeEventListener("drop", handleDrop);
-      calPanel.removeEventListener("dragend", handleDragEnd);
-    });
-  }
-
-  // Week tab switching → persist active week, re-render that week
-  weekTabs.forEach((tab) => {
-    const handleTabClick = () => {
-      if (!requireAuth()) return;
-      const plan = planForWeek(Number(tab.dataset.plannerWeek));
-      plan.activeWeek = Number(tab.dataset.plannerWeek);
-      setState({ ...getState(), plans: upsertPlan(plan) });
-      window.dispatchEvent(new HashChangeEvent("hashchange"));
-    };
-
-    tab.addEventListener("click", handleTabClick);
-    cleanupFunctions.push(() => tab.removeEventListener("click", handleTabClick));
-  });
-
-  // Day cell toggling → cycle intensity, persist to the active week's plan
-  dayCells.forEach((cell) => {
-    const handleDayClick = () => {
-      if (!requireAuth()) return;
-      const plan = planForWeek(activeWeek());
-      const week = plan.activeWeek;
-      const items = (plan.sessions[week] || []).map((item) =>
-        typeof item === "string" ? { day: item, intensity: "moderate" } : { day: item.day, intensity: item.intensity || "moderate" }
-      );
-      const day = cell.dataset.day;
-      const idx = items.findIndex((i) => i.day === day);
-      const CYCLE = ["moderate", "light", "hard"];
-      const LABEL = { light: "Light", moderate: "Moderate", hard: "Hard" };
-
-      let nextState;
-      if (idx < 0) nextState = [...items, { day, intensity: "moderate" }];
-      else {
-        const current = items[idx];
-        const nextIdx = CYCLE.indexOf(current.intensity) + 1;
-        if (nextIdx >= CYCLE.length) nextState = items.filter((i) => i.day !== day);
-        else nextState = [...items.slice(0, idx), { ...current, intensity: CYCLE[nextIdx] }, ...items.slice(idx + 1)];
-      }
-
-      plan.sessions[week] = nextState;
-      plan.updatedAt = new Date().toISOString();
-      setState({ ...getState(), plans: upsertPlan(plan) });
-
-      const active = nextState.find((i) => i.day === day);
-      cell.classList.toggle("has-session", Boolean(active));
-      cell.setAttribute("aria-pressed", String(Boolean(active)));
-      cell.dataset.intensity = active ? active.intensity : "";
-      cell.querySelector("strong").innerHTML = active ? "&#10003;" : "+";
-      const small = cell.querySelector("small");
-      if (small) small.textContent = active ? `${LABEL[active.intensity]} planned` : "Add session";
-
-      const status = document.querySelector("#plan-status");
-      if (status) {
-        const count = nextState.length;
-        status.textContent = `${count} day${count === 1 ? "" : "s"} planned this week`;
-      }
-      if (active) {
-        cell.classList.remove("is-popping");
-        void cell.offsetWidth;
-        cell.classList.add("is-popping");
-        setTimeout(() => cell.classList.remove("is-popping"), 300);
-      }
-      showToast(active ? `${day} planned ${LABEL[active.intensity].toLowerCase()}` : `${day} removed from plan`);
-    };
-
-    cell.addEventListener("click", handleDayClick);
-    cleanupFunctions.push(() => cell.removeEventListener("click", handleDayClick));
-  });
-
-  // Save program → commits / confirms the persisted block
-  if (savePlanButton) {
-    const handleSavePlan = () => {
-      if (!requireAuth()) return;
-      const state = getState();
-      const plan = planForWeek(activeWeek());
-      plan.updatedAt = new Date().toISOString();
-      setState({ ...state, plans: upsertPlan(plan) });
-      showToast("Program saved");
-    };
-
-    savePlanButton.addEventListener("click", handleSavePlan);
-    cleanupFunctions.push(() => savePlanButton.removeEventListener("click", handleSavePlan));
-  }
+ if(getState().user?.role!=='coach')return;
+ const app=document.getElementById('app');let disposed=false;let pending=0;let queue=Promise.resolve();let dragged=null;
+ const status=message=>{const el=document.getElementById('plan-save-status');if(el){el.textContent=message;el.dataset.pending=String(pending>0);}};
+ const refresh=()=>refreshCoachCalPanel(planForWeek(activeWeek()));
+ const hydrate=async()=>{try{await hydrateRosterTiles();if(!disposed)refresh();}catch(error){if(!disposed){const el=document.getElementById('roster-status');if(el)el.textContent=error.message;}}};hydrate();
+ const save=plan=>{plan.updatedAt=new Date().toISOString();setState({plans:upsertPlan(plan)},{sync:false});refresh();const snapshot=structuredClone(plan);pending++;status('Saving the team plan…');queue=queue.catch(()=>{}).then(async()=>{try{const {saveTeamPlan}=await import('./team.js');await saveTeamPlan(snapshot);pending--;if(!disposed)status(pending?'Saving the team plan…':'Plan shared with the right players.');}catch(error){pending--;if(!disposed){status(error.message+' Your draft is still here.');const el=document.getElementById('plan-save-status');if(el)el.insertAdjacentHTML('beforeend','<button class="button button--secondary button--sm" type="button" id="retry-plan-save">Retry save</button>');showToast('The plan has not synced. Your draft is still here.');}}});};
+ const click=async event=>{
+  const tile=event.target.closest('.roster-tile');if(tile){const state=getState(),member=state.roster.find(m=>m.sub===tile.dataset.playerSub);if(member)openDialog({title:member.firstName||member.username||'Shared training',kind:'drawer',content:playerDetailHtml(member,state.sharedSessions.filter(s=>s.playerSub===member.sub))});return;}
+  if(event.target.closest('#roster-refresh')){const button=event.target.closest('button');button.disabled=true;await hydrate();if(button.isConnected)button.disabled=false;return;}
+  const scope=event.target.closest('[data-scope]');if(scope){calState.scope=scope.dataset.scope;calState.player='';refresh();return;}
+  const nav=event.target.closest('[data-cal-nav]');const week=event.target.closest('[data-planner-week]');if(nav||week){const plan=planForWeek(activeWeek());plan.activeWeek=week?Number(week.dataset.plannerWeek):Math.max(1,Math.min(4,plan.activeWeek+Number(nav.dataset.calNav)));setState({plans:upsertPlan(plan)},{sync:false});refresh();return;}
+  const add=event.target.closest('.coach-cal-add');if(add){const plan=planForWeek(activeWeek());if(addPlannedSession(plan,add.dataset.day))save(plan);return;}
+  const remove=event.target.closest('[data-plan-remove]');if(remove){const plan=planForWeek(activeWeek());removePlannedSession(plan,remove.dataset.planRemove);save(plan);return;}
+  if(event.target.closest('#copy-previous-week')){if(calState.scope==='player'&&!calState.player){showToast('Choose a player first.');return;}if(!await confirmDialog({title:'Copy the previous week?',message:'This replaces this week’s planned sessions for the current audience only.',confirmLabel:'Copy week'}))return;const plan=planForWeek(activeWeek());copyPreviousWeek(plan);save(plan);}
+  if(event.target.closest('#retry-plan-save'))save(planForWeek(activeWeek()));
+ };
+ const change=event=>{if(event.target.id==='coach-cal-player'){calState.player=event.target.value;refresh();}if(event.target.dataset.planIntensity){const plan=planForWeek(activeWeek());changePlannedIntensity(plan,event.target.dataset.planIntensity,event.target.value);save(plan);}if(event.target.id==='plan-start-date'){const plan=planForWeek(activeWeek());if(!event.target.value)return;const date=parseDateLocal(event.target.value);date.setDate(date.getDate()-(date.getDay()+6)%7);plan.startDate=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;save(plan);}if(event.target.dataset.planMove){const plan=planForWeek(activeWeek());const moved=movePlannedSession(plan,event.target.dataset.planMove,event.target.value);if(moved?.conflict)showToast('That audience already has a session on this day.');else if(moved)save(plan);}};
+ const dragstart=event=>{const card=event.target.closest('.coach-cal-card');if(card){dragged=card.dataset.day;event.dataTransfer.setData('text/plain',dragged);event.dataTransfer.effectAllowed='move';card.classList.add('is-dragging');}};
+ const dragover=event=>{const slot=event.target.closest('.coach-cal-slot');if(slot&&dragged){event.preventDefault();event.dataTransfer.dropEffect='move';slot.classList.add('is-over');}};
+ const drop=event=>{const slot=event.target.closest('.coach-cal-slot');app.querySelectorAll('.is-over').forEach(el=>el.classList.remove('is-over'));if(slot&&dragged){event.preventDefault();const plan=planForWeek(activeWeek());const moved=movePlannedSession(plan,dragged,slot.dataset.day);if(moved?.conflict)showToast('That audience already has a session on this day.');else if(moved)save(plan);}dragged=null;};
+ const dragend=()=>{dragged=null;app.querySelectorAll('.is-dragging,.is-over').forEach(el=>el.classList.remove('is-dragging','is-over'));};
+ const key=event=>{const target=event.target.closest('[data-planner-week]');if(target&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const current=Number(target.dataset.plannerWeek);const next=event.key==='Home'?1:event.key==='End'?4:Math.max(1,Math.min(4,current+(event.key==='ArrowRight'?1:-1)));document.querySelector(`[data-planner-week="${next}"]`)?.click();document.querySelector(`[data-planner-week="${next}"]`)?.focus();}};
+ for(const [name,handler] of [['click',click],['change',change],['dragstart',dragstart],['dragover',dragover],['drop',drop],['dragend',dragend],['keydown',key]]){app.addEventListener(name,handler);cleanupFunctions.push(()=>app.removeEventListener(name,handler));}cleanupFunctions.push(()=>{disposed=true;});
 }
 
 function upsertPlan(plan) {
@@ -1059,169 +849,17 @@ function upsertPlan(plan) {
 }
 
 function bindAuthEvents(cleanupFunctions) {
-  const googleLoginBtn = document.querySelector("#google-login");
-  const logoutBtn = document.querySelector("#logout-button");
-  const authTabs = document.querySelectorAll(".auth-tab");
-  const loginPanel = document.querySelector("#login-panel");
-  const signupPanel = document.querySelector("#signup-panel");
-  const loginForm = loginPanel?.querySelector("#auth-form");
-  const signupForm = signupPanel?.querySelector("#auth-form");
-
-  // Google login button
-  if (googleLoginBtn) {
-    const handleGoogleLogin = () => {
-      loginWithRedirect({ connection: "google" });
-    };
-    googleLoginBtn.addEventListener("click", handleGoogleLogin);
-    cleanupFunctions.push(() => googleLoginBtn.removeEventListener("click", handleGoogleLogin));
-  }
-
-  // Logout button
-  if (logoutBtn) {
-    const handleLogout = async () => {
-      switchUser(null);
-      await auth0Logout();
-      showToast("Signed out");
-      navigate("auth");
-    };
-    logoutBtn.addEventListener("click", handleLogout);
-    cleanupFunctions.push(() => logoutBtn.removeEventListener("click", handleLogout));
-  }
-
-  // Tab switching — toggles between login-panel and signup-panel
-  if (authTabs.length > 0) {
-    authTabs.forEach((tab) => {
-      const handleTabClick = () => {
-        authTabs.forEach((t) => {
-          t.classList.remove("is-active");
-          t.setAttribute("aria-selected", "false");
-        });
-        tab.classList.add("is-active");
-        tab.setAttribute("aria-selected", "true");
-
-        const mode = tab.dataset.authMode;
-        if (loginPanel) loginPanel.hidden = mode !== "login";
-        if (signupPanel) signupPanel.hidden = mode !== "signup";
-      };
-      tab.addEventListener("click", handleTabClick);
-      cleanupFunctions.push(() => tab.removeEventListener("click", handleTabClick));
-    });
-  }
-
-  // ── Login form (email/password → Auth0 Universal Login) ────
-  if (loginForm) {
-    const handleSubmit = async (e) => {
-      e.preventDefault();
-      clearFormErrors(loginForm);
-
-      const inputs = loginForm.querySelectorAll("[data-validate]");
-      let isValid = true;
-      inputs.forEach((input) => {
-        const rules = input.dataset.validate?.split(",").map((r) => r.trim()) || [];
-        if (rules.length > 0 && !validateField(input, rules)) isValid = false;
-      });
-      if (!isValid) return;
-
-      const msg = loginForm.querySelector("#auth-message");
-      if (isConfigured()) {
-        loginWithRedirect();
-      } else {
-        // Local fallback
-        const formData = new FormData(loginForm);
-        const email = formData.get("email");
-        const password = formData.get("password");
-        const accounts = JSON.parse(localStorage.getItem("optimicse-accounts") || "{}");
-
-        if (!accounts[email] || accounts[email].password !== password) {
-          if (msg) { msg.textContent = "Email or password not recognized"; msg.className = "form-message error"; }
-          return;
-        }
-        const account = accounts[email];
-        switchUser({ email, role: account.role || "player", name: account.name || "", username: account.username || "", sport: account.sports || "" });
-        if (msg) { msg.textContent = "Welcome back!"; msg.className = "form-message success"; }
-        setTimeout(() => navigate("profile"), 800);
-      }
-    };
-    loginForm.addEventListener("submit", handleSubmit);
-    cleanupFunctions.push(() => loginForm.removeEventListener("submit", handleSubmit));
-  }
-
-  // ── Signup form (creates Auth0 account, then redirects) ────
-  if (signupForm) {
-    const usernameInput = signupForm.querySelector("#auth-username");
-    const usernameStatus = signupForm.querySelector("#auth-username-status");
-    const availability = bindUsernameAvailability(usernameInput, usernameStatus);
-
-    const handleSubmit = async (e) => {
-      e.preventDefault();
-      clearFormErrors(signupForm);
-
-      const username = normalizeUsername(usernameInput?.value || "");
-      if (username && availability.isTaken()) {
-        setFieldInputError(usernameInput, "That username is already taken");
-        const msg = signupForm.querySelector("#auth-message");
-        if (msg) {
-          msg.textContent = "Pick a username that isn't taken.";
-          msg.className = "form-message error";
-        }
-        return;
-      }
-
-      const inputs = signupForm.querySelectorAll("[data-validate]");
-      let isValid = true;
-      inputs.forEach((input) => {
-        const rules = input.dataset.validate?.split(",").map((r) => r.trim()) || [];
-        if (rules.length > 0 && !validateField(input, rules)) isValid = false;
-      });
-      if (!isValid) return;
-
-      const formData = new FormData(signupForm);
-      const email = formData.get("email");
-      const password = formData.get("password");
-      const msg = signupForm.querySelector("#auth-message");
-      const submitBtn = signupForm.querySelector(".auth-submit");
-      if (submitBtn) submitBtn.disabled = true;
-
-      try {
-        if (isConfigured()) {
-          if (msg) { msg.textContent = "Creating your account\u2026"; msg.className = "form-message info"; }
-
-          await signupWithCredentials(email, password);
-
-          saveUserMeta({
-            name: formData.get("name") || "",
-            username,
-            sport: formData.get("sports") || "",
-            role: formData.get("role") || "player",
-          });
-
-          if (msg) { msg.textContent = "Account created! Redirecting to login\u2026"; msg.className = "form-message success"; }
-          loginWithRedirect();
-        } else {
-          // Local fallback
-          const accounts = JSON.parse(localStorage.getItem("optimicse-accounts") || "{}");
-          if (accounts[email]) {
-            if (msg) { msg.textContent = "An account with this email already exists"; msg.className = "form-message error"; }
-            return;
-          }
-          const role = formData.get("role") || "player";
-          accounts[email] = { password, role, name: formData.get("name") || "", username, sports: formData.get("sports") || "", createdAt: new Date().toISOString() };
-          localStorage.setItem("optimicse-accounts", JSON.stringify(accounts));
-          switchUser({ email, role, name: formData.get("name") || "", username, sport: formData.get("sports") || "" });
-          if (msg) { msg.textContent = "Account created. Welcome!"; msg.className = "form-message success"; }
-          setTimeout(() => navigate("profile"), 800);
-        }
-      } catch (err) {
-        console.error("Signup error:", err);
-        if (msg) { msg.textContent = err.message || "Something went wrong"; msg.className = "form-message error"; }
-      } finally {
-        if (submitBtn) submitBtn.disabled = false;
-      }
-    };
-    signupForm.addEventListener("submit", handleSubmit);
-    cleanupFunctions.push(() => signupForm.removeEventListener("submit", handleSubmit));
-    cleanupFunctions.push(() => availability.destroy());
-  }
+  const login=document.querySelector('#secure-login');
+  const tabs=[...document.querySelectorAll('[data-auth-mode]')];
+  const showTab=(tab)=>{tabs.forEach(t=>{const on=t===tab;t.classList.toggle('is-active',on);t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;document.getElementById(t.getAttribute('aria-controls')).hidden=!on;});};
+  tabs.forEach((tab,i)=>{const click=()=>showTab(tab);const key=e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;showTab(tabs[next]);tabs[next].focus();}};tab.addEventListener('click',click);tab.addEventListener('keydown',key);cleanupFunctions.push(()=>{tab.removeEventListener('click',click);tab.removeEventListener('keydown',key);});});
+  if(login){const handler=async()=>{login.disabled=true;const message=document.querySelector('#login-message');try{await loginWithRedirect();}catch(error){login.disabled=false;message.textContent='Couldn’t open secure sign-in. Please try again.';}};login.addEventListener('click',handler);cleanupFunctions.push(()=>login.removeEventListener('click',handler));}
+  document.querySelectorAll('[data-password-toggle]').forEach(button=>{const handler=()=>{const input=document.getElementById(button.dataset.passwordToggle);const show=input.type==='password';input.type=show?'text':'password';button.setAttribute('aria-pressed',String(show));button.setAttribute('aria-label',show?'Hide password':'Show password');};button.addEventListener('click',handler);cleanupFunctions.push(()=>button.removeEventListener('click',handler));});
+  const logout=document.querySelector('#logout-button');if(logout){const handler=()=>auth0Logout();logout.addEventListener('click',handler);cleanupFunctions.push(()=>logout.removeEventListener('click',handler));}
+  const form=document.querySelector('#signup-form');if(!form)return;
+  const availability=bindUsernameAvailability(form.querySelector('#auth-username'),form.querySelector('#auth-username-status'));cleanupFunctions.push(()=>availability.destroy());
+  const handle=async e=>{e.preventDefault();if(!validateForm(form))return;if(availability.isTaken()){setFieldInputError(form.querySelector('#auth-username'),'That username is already in use.');return;}const data=new FormData(form);const button=form.querySelector('[type="submit"]');const message=form.querySelector('#signup-message');button.disabled=true;button.setAttribute('aria-busy','true');message.textContent='Creating your account…';try{await signupWithCredentials(data.get('email'),data.get('password'));saveUserMeta({name:data.get('name'),username:normalizeUsername(data.get('username')),role:data.get('role')||'player'});message.textContent='Account created. Opening secure sign-in…';await loginWithRedirect({authorizationParams:{login_hint:data.get('email')}});}catch(error){message.textContent=error.message||'Couldn’t create your account. Please try again.';message.className='form-message error';}finally{button.disabled=false;button.removeAttribute('aria-busy');}};
+  form.addEventListener('submit',handle);cleanupFunctions.push(()=>form.removeEventListener('submit',handle));
 }
 
 function bindInsightsEvents(cleanupFunctions) {
@@ -1260,6 +898,14 @@ function bindProfileEvents(cleanupFunctions) {
   const profileMessage = document.querySelector("#profile-message");
   const bioTextarea = document.querySelector("#pf-bio");
   const state0 = getState();
+  let pendingPhoto=state0.profile?.photo||'';let photoDirty=false;let heightDraft={...(state0.profile||{})};
+  let baseline=profileForm?JSON.stringify([...new FormData(profileForm)]):'';
+  const dirty=()=>{const bar=document.getElementById('profile-save-bar');if(bar)bar.hidden=!(photoDirty||JSON.stringify([...new FormData(profileForm)])!==baseline);};
+  profileForm?.addEventListener('input',dirty);profileForm?.addEventListener('change',dirty);cleanupFunctions.push(()=>{profileForm?.removeEventListener('input',dirty);profileForm?.removeEventListener('change',dirty);});
+  const overlay=document.getElementById('photo-overlay');if(overlay&&!isNative()){const click=()=>photoInput?.click();overlay.addEventListener('click',click);cleanupFunctions.push(()=>overlay.removeEventListener('click',click));}
+  const weightToggle=document.getElementById('pf-weight-unit-toggle');let weightUnit=state0.profile?.weightUnit||'kg';
+  const weightChange=event=>{if(event.target.name!=='weightUnit')return;const input=document.getElementById('pf-weight');const next=event.target.value;if(input?.value&&next!==weightUnit){const value=Number(input.value);input.value=(next==='lb'?value*2.2046226218:value/2.2046226218).toFixed(1);}weightUnit=next;dirty();};weightToggle?.addEventListener('change',weightChange);cleanupFunctions.push(()=>weightToggle?.removeEventListener('change',weightChange));
+
   const usernameInput = profileForm?.querySelector("#pf-username");
   const usernameStatus = profileForm?.querySelector("#pf-username-status");
   const usernameAvailability = usernameInput
@@ -1275,8 +921,7 @@ function bindProfileEvents(cleanupFunctions) {
       showToast("Sign in to save your profile");
       return;
     }
-    const profile = { ...(state.profile || {}), photo: dataUrl };
-    setState({ ...state, profile });
+    pendingPhoto=dataUrl;photoDirty=true;dirty();
 
     if (photoPreview) {
       photoPreview.innerHTML = `<img src="${dataUrl}" alt="Profile photo">`;
@@ -1296,7 +941,7 @@ function bindProfileEvents(cleanupFunctions) {
       }
     }
 
-    showToast("Photo updated");
+    showToast("Photo ready. Save changes to keep it.");
   };
 
   if (photoInput) {
@@ -1329,7 +974,7 @@ function bindProfileEvents(cleanupFunctions) {
       }
 
       const reader = new FileReader();
-      reader.onload = () => applyPhotoDataUrl(reader.result);
+      reader.onload = async () => {try{const cropped=await cropPhoto(reader.result);if(cropped)applyPhotoDataUrl(cropped);}catch{if(photoMessage){photoMessage.textContent="That image could not be opened. Try a different photo.";photoMessage.className="form-message error";}}};
       reader.readAsDataURL(file);
     };
 
@@ -1355,7 +1000,7 @@ function bindProfileEvents(cleanupFunctions) {
           photoMessage.textContent = "";
           photoMessage.className = "form-message";
         }
-        applyPhotoDataUrl(result.dataUrl);
+        const cropped=await cropPhoto(result.dataUrl);if(cropped)applyPhotoDataUrl(cropped);
       };
       if (overlay) {
         overlay.addEventListener("click", handleNativeTap);
@@ -1369,7 +1014,7 @@ function bindProfileEvents(cleanupFunctions) {
     if (!requireAuth()) return;
     const state = getState();
     const profile = { ...(state.profile || {}), photo: "" };
-    setState({ ...state, profile });
+    pendingPhoto="";photoDirty=true;dirty();
 
     if (photoPreview) {
       const initial = (profile.firstName || state.user?.name || state.user?.email || "?").charAt(0).toUpperCase();
@@ -1384,7 +1029,7 @@ function bindProfileEvents(cleanupFunctions) {
       photoMessage.className = "form-message";
     }
 
-    showToast("Photo removed");
+    showToast("Photo removed from preview. Save changes to keep it.");
   }
 
   if (removePhoto) {
@@ -1402,67 +1047,10 @@ function bindProfileEvents(cleanupFunctions) {
     cleanupFunctions.push(() => bioTextarea.removeEventListener("input", updateCount));
   }
 
-  // Height unit toggle → convert between cm and ft/in in place
-  const heightUnitToggle = document.querySelector("#pf-height-unit-toggle");
-  if (heightUnitToggle) {
-    const handleHeightUnit = (e) => {
-      if (!e.target.matches("input[name='heightUnit']")) return;
-      const targetUnit = e.target.value;
-      const state = getState();
-      const profile = { ...(state.profile || {}), heightUnit: targetUnit };
-      const container = document.querySelector("#pf-height-inputs");
-      if (!container) return;
-
-      // Read current value so switching units never loses it
-      const heightCmInput = container.querySelector("#pf-height");
-      if (targetUnit === "cm") {
-        const ft = container.querySelector("#pf-height-ft")?.value;
-        const inch = container.querySelector("#pf-height-in")?.value;
-        profile.height = heightCmInput ? heightCmInput.value : ftInToCm(ft, inch);
-      } else {
-        profile.height = heightCmInput ? heightCmInput.value : profile.height;
-      }
-
-      const prevHeightUnit = getState().profile?.heightUnit || "cm";
-      if (prevHeightUnit !== targetUnit) {
-        if (!requireAuth()) {
-          container.innerHTML = renderHeightInputs();
-          return;
-        }
-        setState({ ...getState(), profile });
-      }
-
-      container.innerHTML = renderHeightInputs();
-
-      if (targetUnit === "cm") {
-        const cmInput = container.querySelector("#pf-height");
-        if (cmInput) cmInput.focus();
-      }
-    };
-    heightUnitToggle.addEventListener("change", handleHeightUnit);
-    cleanupFunctions.push(() => heightUnitToggle.removeEventListener("change", handleHeightUnit));
-  }
-
-  // Inches overflow: typing 12+ rolls into the feet field
-  const heightInInput = document.querySelector("#pf-height-in");
-  if (heightInInput) {
-    const handleRoll = () => {
-      const ftField = document.querySelector("#pf-height-ft");
-      if (!ftField) return;
-      let inches = parseInt(heightInInput.value, 10) || 0;
-      let feet = parseInt(ftField.value, 10) || 0;
-      if (inches >= 12) {
-        feet += Math.floor(inches / 12);
-        inches = inches % 12;
-        ftField.value = feet;
-        heightInInput.value = inches;
-      }
-      if (inches < 0) heightInInput.value = 0;
-      if (feet > 8) ftField.value = 8;
-    };
-    heightInInput.addEventListener("input", handleRoll);
-    cleanupFunctions.push(() => heightInInput.removeEventListener("input", handleRoll));
-  }
+  // Unit changes operate on an unsaved draft, preserving the physical value.
+  const heightUnitToggle=document.getElementById('pf-height-unit-toggle');
+  const heightChange=event=>{if(event.target.name!=='heightUnit')return;const container=document.getElementById('pf-height-inputs');const cm=container.querySelector('#pf-height');const feet=container.querySelector('#pf-height-ft');const inches=container.querySelector('#pf-height-in');heightDraft.height=cm?cm.value:(feet?.value||inches?.value?ftInToCm(feet?.value,inches?.value):'');heightDraft.heightUnit=event.target.value;container.innerHTML=renderHeightInputs(heightDraft);dirty();};heightUnitToggle?.addEventListener('change',heightChange);cleanupFunctions.push(()=>heightUnitToggle?.removeEventListener('change',heightChange));
+  const roll=event=>{if(event.target.id!=='pf-height-in')return;const field=event.target;let inches=Number(field.value);if(inches>=12){const feet=document.getElementById('pf-height-ft');feet.value=Math.min(8,(Number(feet.value)||0)+Math.floor(inches/12));field.value=inches%12;}dirty();};profileForm?.addEventListener('input',roll);cleanupFunctions.push(()=>profileForm?.removeEventListener('input',roll));
 
   // Profile form save
   if (profileForm) {
@@ -1501,7 +1089,7 @@ function bindProfileEvents(cleanupFunctions) {
         return;
       }
 
-      const heightUnit = formData.get("heightUnit") || "cm";
+      const heightUnit = formData.get("heightUnit") || "ft";
       const height =
         heightUnit === "cm"
           ? formData.get("height") || ""
@@ -1512,6 +1100,7 @@ function bindProfileEvents(cleanupFunctions) {
       const profile = {
         ...(state.profile || {}),
         username,
+        photo: pendingPhoto,
         firstName: formData.get("firstName") || "",
         lastName: formData.get("lastName") || "",
         dob: formData.get("dob") || "",
@@ -1534,6 +1123,7 @@ function bindProfileEvents(cleanupFunctions) {
         profileMessage.className = "form-message success";
       }
 
+      baseline=JSON.stringify([...new FormData(profileForm)]);photoDirty=false;dirty();
       showToast("Profile saved");
 
       setTimeout(() => {
@@ -1554,6 +1144,9 @@ function bindProfileEvents(cleanupFunctions) {
   if (profileJoinForm) {
     const joinCodeInput = profileJoinForm.querySelector("#profile-join-code");
     setupJoinCodeInput(joinCodeInput, cleanupFunctions);
+    let lookupVersion=0;const status=document.getElementById('profile-code-status');
+    const lookup=debounce(async()=>{const code=joinCodeInput.value;const version=++lookupVersion;if(code.length!==6){if(status)status.textContent='Use the six-character code from your coach.';return;}if(status)status.textContent='Checking team…';try{const result=await request(`/api/teams/lookup?code=${encodeURIComponent(code)}`);if(version===lookupVersion&&status){status.textContent=`Ready to join ${result.team?.name||'your team'}.`;status.className='field-hint is-ok';}}catch(error){if(version===lookupVersion&&status){status.textContent=error.message;status.className='field-hint is-error';}}},400);joinCodeInput.addEventListener('input',lookup);cleanupFunctions.push(()=>{lookupVersion++;joinCodeInput.removeEventListener('input',lookup);});
+
 
     const handleProfileJoin = async (e) => {
       e.preventDefault();
@@ -1595,7 +1188,7 @@ function bindProfileEvents(cleanupFunctions) {
   if (profileLeaveBtn) {
     const handleProfileLeave = async () => {
       if (!requireAuth()) return;
-      if (!confirm("Leave this team? Your sessions stay yours, but you'll stop sharing them.")) return;
+      if (!await confirmDialog({title:"Leave this team?",message:"Your sessions stay yours. Your coach will stop seeing them.",confirmLabel:"Leave team",danger:true})) return;
       profileLeaveBtn.disabled = true;
       try {
         const { leaveTeam } = await import("./team.js");
@@ -1628,172 +1221,18 @@ function setupJoinCodeInput(input, cleanupFunctions) {
 }
 
 function bindTeamEvents(cleanupFunctions) {
-  // ── Copy join code to clipboard ──
-  const copyBtn = document.querySelector("#team-code-copy");
-  if (copyBtn) {
-    const handleCopy = async () => {
-      const codeEl = document.querySelector("#team-code");
-      const code = codeEl?.dataset.code || "";
-      try {
-        await navigator.clipboard.writeText(code);
-        showToast("Code copied to clipboard");
-      } catch (e) {
-        showToast("Couldn't copy — select it manually");
-      }
-    };
-    copyBtn.addEventListener("click", handleCopy);
-    cleanupFunctions.push(() => copyBtn.removeEventListener("click", handleCopy));
-  }
-
-  // ── Regenerate join code ──
-  const regenBtn = document.querySelector("#team-regenerate");
-  if (regenBtn) {
-    const handleRegen = async () => {
-      if (!requireAuth()) return;
-      regenBtn.disabled = true;
-      try {
-        const { getState } = await import("./state.js");
-        const { regenerateJoinCode } = await import("./team.js");
-        const code = await regenerateJoinCode(getState());
-        const codeEl = document.querySelector("#team-code");
-        if (codeEl) {
-          codeEl.dataset.code = code;
-          const strong = codeEl.querySelector("strong");
-          if (strong) strong.textContent = code;
-        }
-        showToast("New code generated");
-      } catch (err) {
-        showToast(err.message || "Couldn't regenerate code");
-      } finally {
-        regenBtn.disabled = false;
-      }
-    };
-    regenBtn.addEventListener("click", handleRegen);
-    cleanupFunctions.push(() => regenBtn.removeEventListener("click", handleRegen));
-  }
-
-  // ── Remove a player from the roster ──
-  document.querySelectorAll(".roster-remove").forEach((btn) => {
-    const handleRemove = async () => {
-      if (!requireAuth()) return;
-      const row = btn.closest(".roster-row");
-      const sub = row?.dataset.playerSub;
-      if (!sub) return;
-      btn.disabled = true;
-      try {
-        const { getState } = await import("./state.js");
-        const { removePlayer } = await import("./team.js");
-        await removePlayer(getState(), sub);
-        row.classList.add("is-removing");
-        setTimeout(() => row.remove(), 350);
-        showToast("Player removed from roster");
-      } catch (err) {
-        btn.disabled = false;
-        showToast(err.message || "Couldn't remove player");
-      }
-    };
-    btn.addEventListener("click", handleRemove);
-    cleanupFunctions.push(() => btn.removeEventListener("click", handleRemove));
-  });
-
-  // ── Leave team (player) ──
-  const leaveBtn = document.querySelector("#team-leave");
-  if (leaveBtn) {
-    const handleLeave = async () => {
-      if (!requireAuth()) return;
-      if (!confirm("Leave this team? You'll need the code again to rejoin.")) return;
-      leaveBtn.disabled = true;
-      try {
-        const { getState } = await import("./state.js");
-        const { leaveTeam } = await import("./team.js");
-        await leaveTeam(getState());
-        showToast("You left the team");
-        navigate("team");
-      } catch (err) {
-        leaveBtn.disabled = false;
-        showToast(err.message || "Couldn't leave team");
-      }
-    };
-    leaveBtn.addEventListener("click", handleLeave);
-    cleanupFunctions.push(() => leaveBtn.removeEventListener("click", handleLeave));
-  }
-
-  // ── Create team form (coach) ──
-  const createForm = document.querySelector("#create-team-form");
-  if (createForm) {
-    const handleColorPick = (e) => {
-      const swatch = e.target.closest(".team-color-option");
-      if (!swatch) return;
-      createForm.querySelectorAll(".team-color-option").forEach((s) => s.classList.remove("is-selected"));
-      swatch.classList.add("is-selected");
-      const hidden = createForm.querySelector("#team-color-value");
-      if (hidden) hidden.value = swatch.dataset.color;
-    };
-    createForm.addEventListener("click", handleColorPick);
-    cleanupFunctions.push(() => createForm.removeEventListener("click", handleColorPick));
-
-    const handleSubmit = async (e) => {
-      e.preventDefault();
-      if (!requireAuth()) return;
-      if (!validateForm(createForm)) {
-        showToast("Please fix validation errors");
-        return;
-      }
-      const formData = new FormData(createForm);
-      const submitBtn = createForm.querySelector(".form-submit");
-      const msg = createForm.querySelector("#team-form-message");
-      submitBtn.disabled = true;
-      if (msg) { msg.textContent = "Creating your team\u2026"; msg.className = "form-message info"; }
-      try {
-        const { getState } = await import("./state.js");
-        const { createTeam } = await import("./team.js");
-        await createTeam(getState(), {
-          name: formData.get("name"),
-          sport: formData.get("sport") || "Soccer",
-          accentColor: formData.get("color") || "#a855f7",
-        });
-        navigate("team");
-        showToast("Team created — share your join code");
-      } catch (err) {
-        if (msg) { msg.textContent = err.message || "Something went wrong"; msg.className = "form-message error"; }
-      } finally {
-        submitBtn.disabled = false;
-      }
-    };
-    createForm.addEventListener("submit", handleSubmit);
-    cleanupFunctions.push(() => createForm.removeEventListener("submit", handleSubmit));
-  }
-
-  // ── Join team form (player) ──
-  const joinForm = document.querySelector("#join-team-form");
-  if (joinForm) {
-    const codeInput = joinForm.querySelector("#team-code-input");
-    setupJoinCodeInput(codeInput, cleanupFunctions);
-
-    const handleSubmit = async (e) => {
-      e.preventDefault();
-      if (!requireAuth()) return;
-      if (!validateForm(joinForm)) {
-        showToast("Please fix validation errors");
-        return;
-      }
-      const msg = joinForm.querySelector("#team-form-message");
-      const submitBtn = joinForm.querySelector(".form-submit");
-      submitBtn.disabled = true;
-      if (msg) { msg.textContent = "Joining team\u2026"; msg.className = "form-message info"; }
-      try {
-        const { getState } = await import("./state.js");
-        const { joinTeam } = await import("./team.js");
-        const team = await joinTeam(getState(), codeInput.value.trim());
-        navigate("team");
-        showToast(`Joined ${team.name || "the team"}`);
-      } catch (err) {
-        if (msg) { msg.textContent = err.message || "Couldn't join team"; msg.className = "form-message error"; }
-      } finally {
-        submitBtn.disabled = false;
-      }
-    };
-    joinForm.addEventListener("submit", handleSubmit);
-    cleanupFunctions.push(() => joinForm.removeEventListener("submit", handleSubmit));
-  }
+ const app=document.getElementById('app');let disposed=false;
+ import('./renderers/team.js').then(({hydrateTeamPage})=>hydrateTeamPage()).catch(error=>{const status=document.getElementById('team-status');if(status&&!disposed)status.textContent=error.message;});
+ const refresh=()=>window.dispatchEvent(new HashChangeEvent('hashchange'));
+ const click=async event=>{const button=event.target.closest('button');if(!button)return;try{
+  if(button.matches('[data-copy-team-id]')){await navigator.clipboard.writeText(getState().team?.id||'');showToast('Team ID copied.');}
+  if(button.matches('[data-copy-code],#team-code-copy')){await navigator.clipboard.writeText(getState().team?.joinCode||'');showToast('Team code copied.');}
+  if(button.id==='team-regenerate'){if(!await confirmDialog({title:'Generate a new code?',message:'The old code will stop working. Current members will stay on your team.',confirmLabel:'Generate code'}))return;button.disabled=true;const {regenerateJoinCode}=await import('./team.js');await regenerateJoinCode(getState());refresh();showToast('New team code is ready.');}
+  if(button.dataset.removePlayer){if(!await confirmDialog({title:`Remove ${button.dataset.playerName}?`,message:'They will leave your roster. Their own training history stays with them.',confirmLabel:'Remove player',danger:true}))return;button.disabled=true;const {removePlayer}=await import('./team.js');await removePlayer(getState(),button.dataset.removePlayer);refresh();showToast('Player removed from the team.');}
+  if(button.id==='team-leave'){if(!await confirmDialog({title:'Leave this team?',message:'Your training stays yours. Your coach will stop seeing your shared sessions.',confirmLabel:'Leave team',danger:true}))return;button.disabled=true;const {leaveTeam}=await import('./team.js');await leaveTeam(getState());refresh();showToast('You left the team.');}
+ }catch(error){showToast(error.message||'Couldn’t update the team. Please try again.');}finally{if(button.isConnected)button.disabled=false;}};
+ const submit=async event=>{const form=event.target;if(!form.matches('#create-team-form,#join-team-form'))return;event.preventDefault();if(!requireAuth()||!validateForm(form))return;const button=form.querySelector('[type="submit"]');const message=form.querySelector('#team-form-message');const data=new FormData(form);button.disabled=true;message.textContent=form.id==='create-team-form'?'Creating your team…':'Joining your team…';try{const team=await import('./team.js');if(form.id==='create-team-form')await team.createTeam(getState(),{name:data.get('name'),sport:data.get('sport')});else await team.joinTeam(getState(),data.get('code'));refresh();showToast(form.id==='create-team-form'?'Team created. Share your code to invite players.':'You joined the team.');}catch(error){message.textContent=error.message;message.className='form-message error';}finally{if(button.isConnected)button.disabled=false;}};
+ let version=0;const lookup=debounce(async input=>{const current=++version;const status=document.getElementById('team-code-hint');if(!status)return;if(input.value.length!==6){status.textContent='Use the six-character code from your coach.';return;}status.textContent='Checking team…';try{const response=await request(`/api/teams/lookup?code=${encodeURIComponent(input.value)}`);if(current===version&&status.isConnected)status.textContent=`Ready to join ${response.team.name}.`;}catch(error){if(current===version&&status.isConnected)status.textContent=error.message;}},400);
+ const input=event=>{if(event.target.id==='team-code-input'){event.target.value=event.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);lookup(event.target);}};
+ for(const[name,handler]of[['click',click],['submit',submit],['input',input]]){app.addEventListener(name,handler);cleanupFunctions.push(()=>app.removeEventListener(name,handler));}cleanupFunctions.push(()=>{disposed=true;version++;});
 }
