@@ -24,10 +24,10 @@ const KITS = {
   "Strength & Conditioning": { filters: STRENGTH_FILTERS, pool: STRENGTH_DRILLS, label: "movement" },
 };
 
-function drillCard(drill, completed, reason, suggested) {
+function drillCard(drill, completed, reason, suggested, player = true) {
  const videoId=/\/embed\/([a-zA-Z0-9_-]+)/.exec(drill.video||'')?.[1];const thumb=videoId?`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`:'';
  const preview=videoId?`<button class="drill-preview" type="button" data-play-video="${esc(drill.video)}" data-video-title="${esc(drill.title)}" aria-label="Play ${esc(drill.title)}"><img src="${thumb}" alt="" width="480" height="360" loading="lazy" decoding="async" data-video-thumb><span class="drill-play">${icon('play')}</span><span class="drill-preview-caption">${esc(drill.publisher)}</span></button>`:`<a class="drill-preview drill-source-preview" href="${esc(drill.source)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(drill.title)} from ${esc(drill.publisher)}"><span class="source-publisher">${icon('book')}<strong>${esc(drill.publisher)}</strong><span>Watch & read at the source ${icon('arrow')}</span></span></a>`;
- return `<article class="drill-card${suggested?' drill-card--suggested':''}"${suggested?' data-suggested="true"':''}>${preview}<div class="drill-body"><div class="drill-tags"><span class="badge">${esc(drill.level)}</span>${suggested?'<span class="badge badge--ai">Your focus</span>':''}</div><h3>${esc(drill.title)}</h3><div class="tag-row">${drill.areas.map(area=>`<span>${esc(area)}</span>`).join('')}</div>${reason?`<p class="drill-why">${esc(reason)}</p>`:''}<p class="drill-desc">${esc(drill.description)}</p><p class="field-hint">${esc(drill.duration)}${drill.durationKind?' · '+esc(drill.durationKind):''}</p><a class="text-link" href="${esc(drill.source)}" target="_blank" rel="noopener noreferrer">Original source ${icon('arrow')}</a><button class="button button--secondary button--sm ${completed.includes(drill.id)?'is-complete':''}" data-drill-action="complete" data-drill-id="${drill.id}" type="button" aria-pressed="${completed.includes(drill.id)}" ${completed.includes(drill.id)?'disabled':''}>${icon('check')}${completed.includes(drill.id)?'Completed':'Mark complete'}</button></div></article>`;
+ return `<article class="drill-card${suggested?' drill-card--suggested':''}"${suggested?' data-suggested="true"':''}>${preview}<div class="drill-body"><div class="drill-tags"><span class="badge">${esc(drill.level)}</span>${suggested?'<span class="badge badge--ai">Your focus</span>':''}</div><h3>${esc(drill.title)}</h3><div class="tag-row">${drill.areas.map(area=>`<span>${esc(area)}</span>`).join('')}</div>${reason?`<p class="drill-why">${esc(reason)}</p>`:''}<p class="drill-desc">${esc(drill.description)}</p><p class="field-hint">${esc(drill.duration)}${drill.durationKind?' · '+esc(drill.durationKind):''}</p><a class="text-link" href="${esc(drill.source)}" target="_blank" rel="noopener noreferrer">Original source ${icon('arrow')}</a>${player ? `<button class="button button--secondary button--sm ${completed.includes(drill.id)?'is-complete':''}" data-drill-action="complete" data-drill-id="${drill.id}" type="button" aria-pressed="${completed.includes(drill.id)}" ${completed.includes(drill.id)?'disabled':''}>${icon('check')}${completed.includes(drill.id)?'Completed':'Mark complete'}</button>` : ""}</div></article>`;
 }
 
 function selectedSheet(state) {
@@ -146,12 +146,12 @@ function renderLibrary(state, sheet, matched, pool) {
   </section>`;
 }
 
-function renderModeSelector(activeMode) {
+function renderModeSelector(activeMode, modes = DEVMODES) {
   const tab = (mode) => `
     <button class="dev-mode-tab${mode === activeMode ? " is-active" : ""}" data-dev-mode="${esc(mode)}" type="button" role="tab" aria-selected="${mode === activeMode}" tabindex="${mode===activeMode?0:-1}">${esc(mode)}</button>`;
   return `
     <nav class="dev-mode-tabs" role="tablist" aria-label="Activity">
-      ${DEVMODES.map(tab).join("")}
+      ${modes.map(tab).join("")}
     </nav>`;
 }
 
@@ -176,6 +176,12 @@ export function renderDevelopment() {
   const state = getState();
   const mode = DEVMODES.includes(state.devMode) ? state.devMode : DEVMODES[0];
 
+  if (state.user?.role === 'coach') {
+    const activity = KITS[mode] ? mode : 'Soccer';
+    return layout('Development lab', 'Coach workspace',
+      renderModeSelector(activity, Object.keys(KITS)) +
+      '<div class="drill-grid">' + KITS[activity].pool.map(d => drillCard(d, [], '', false, false)).join('') + '</div>');
+  }
   if (mode === "Nutrition") {
     return layout(
       "Development lab",

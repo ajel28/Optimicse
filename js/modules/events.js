@@ -13,7 +13,8 @@ import { getState, setState, switchUser, SPORTS, DRILLS } from "./state.js";
 import { debounce, esc, parseDateLocal } from "./utils.js";
 import { validateField, validateForm, clearFormErrors } from "./validation.js";
 import { changeMonth, refreshTrackerDay, refreshTrackerStats, prependHistoryItem, refreshWeeklyStrip, todayStr, setCalendarView, pbBannerHtml } from "./renderers/tracker.js";
-import { renderHeightInputs, cmToFtIn, ftInToCm } from "./renderers/profile.js";
+import { heightFromFields } from "./height.js";
+import { renderHeightInputs } from "./renderers/profile.js";
 import { saveToday } from "./wellness.js";
 import { newPBs } from "./alerts.js";
 import { refreshAiInsights } from "./renderers/insights.js";
@@ -1048,8 +1049,28 @@ function bindProfileEvents(cleanupFunctions) {
 
   // Unit changes operate on an unsaved draft, preserving the physical value.
   const heightUnitToggle=document.getElementById('pf-height-unit-toggle');
-  const heightChange=event=>{if(event.target.name!=='heightUnit')return;const container=document.getElementById('pf-height-inputs');const cm=container.querySelector('#pf-height');const feet=container.querySelector('#pf-height-ft');const inches=container.querySelector('#pf-height-in');heightDraft.height=cm?cm.value:(feet?.value||inches?.value?ftInToCm(feet?.value,inches?.value):'');heightDraft.heightUnit=event.target.value;container.innerHTML=renderHeightInputs(heightDraft);dirty();};heightUnitToggle?.addEventListener('change',heightChange);cleanupFunctions.push(()=>heightUnitToggle?.removeEventListener('change',heightChange));
-  const roll=event=>{if(event.target.id!=='pf-height-in')return;const field=event.target;let inches=Number(field.value);if(inches>=12){const feet=document.getElementById('pf-height-ft');feet.value=Math.min(8,(Number(feet.value)||0)+Math.floor(inches/12));field.value=inches%12;}dirty();};profileForm?.addEventListener('input',roll);cleanupFunctions.push(()=>profileForm?.removeEventListener('input',roll));
+  function readHeight(unit) {
+    const fields = profileForm.elements;
+    return heightFromFields(unit, fields.height?.value ?? '', fields.heightFt?.value ?? '',
+      fields.heightIn?.value ?? '', heightDraft.height);
+  }
+  function heightChange(event) {
+    if (event.target.name !== 'heightUnit') return;
+    const oldUnit = heightDraft.heightUnit || 'ft';
+    try {
+      heightDraft.height = readHeight(oldUnit);
+      heightDraft.heightUnit = event.target.value;
+      document.getElementById('pf-height-inputs').innerHTML = renderHeightInputs(heightDraft);
+      profileMessage.textContent = '';
+      dirty();
+    } catch (error) {
+      profileForm.elements.heightUnit.value = oldUnit;
+      profileMessage.textContent = error.message;
+      profileMessage.className = 'form-message error';
+    }
+  }
+  heightUnitToggle?.addEventListener('change', heightChange);
+  cleanupFunctions.push(() => heightUnitToggle?.removeEventListener('change', heightChange));
 
   // Profile form save
   if (profileForm) {
@@ -1089,10 +1110,15 @@ function bindProfileEvents(cleanupFunctions) {
       }
 
       const heightUnit = formData.get("heightUnit") || "ft";
-      const height =
-        heightUnit === "cm"
-          ? formData.get("height") || ""
-          : ftInToCm(formData.get("heightFt"), formData.get("heightIn"));
+      let height;
+      try {
+        height = readHeight(heightUnit);
+        heightDraft.height = height;
+      } catch (error) {
+        profileMessage.textContent = error.message;
+        profileMessage.className = 'form-message error';
+        return;
+      }
 
       const username = normalizeUsername(formData.get("username"));
 
@@ -1187,7 +1213,7 @@ function bindProfileEvents(cleanupFunctions) {
   if (profileLeaveBtn) {
     const handleProfileLeave = async () => {
       if (!requireAuth()) return;
-      if (!await confirmDialog({title:"Leave this team?",message:"Your sessions stay yours. Your coach will stop seeing them.",confirmLabel:"Leave team",danger:true})) return;
+      if (!await confirmDialog({title:"Leave this team?",message:"Your coach keeps sessions already shared with this team. Future sessions won’t be shared with this team after you leave.",confirmLabel:"Leave team",danger:true})) return;
       profileLeaveBtn.disabled = true;
       try {
         const { leaveTeam } = await import("./team.js");
@@ -1225,10 +1251,10 @@ function bindTeamEvents(cleanupFunctions) {
  const refresh=()=>window.dispatchEvent(new HashChangeEvent('hashchange'));
  const click=async event=>{const button=event.target.closest('button');if(!button)return;try{
   if(button.matches('[data-copy-team-id]')){await navigator.clipboard.writeText(getState().team?.id||'');showToast('Team ID copied.');}
-  if(button.matches('[data-copy-code],#team-code-copy')){await navigator.clipboard.writeText(getState().team?.joinCode||'');showToast('Team code copied.');}
-  if(button.id==='team-regenerate'){if(!await confirmDialog({title:'Generate a new code?',message:'The old code will stop working. Current members will stay on your team.',confirmLabel:'Generate code'}))return;button.disabled=true;const {regenerateJoinCode}=await import('./team.js');await regenerateJoinCode(getState());refresh();showToast('New team code is ready.');}
+  if(button.matches('[data-copy-code],#team-code-copy')){await navigator.clipboard.writeText(getState().team?.joinCode||'');showToast('Join code copied.');}
+  if(button.id==='team-regenerate'){if(!await confirmDialog({title:'Generate a new code?',message:'The old code will stop working. Current members will stay on your team.',confirmLabel:'Generate code'}))return;button.disabled=true;const {regenerateJoinCode}=await import('./team.js');await regenerateJoinCode(getState());refresh();showToast('New join code is ready.');}
   if(button.dataset.removePlayer){if(!await confirmDialog({title:`Remove ${button.dataset.playerName}?`,message:'They will leave your roster. Their own training history stays with them.',confirmLabel:'Remove player',danger:true}))return;button.disabled=true;const {removePlayer}=await import('./team.js');await removePlayer(getState(),button.dataset.removePlayer);refresh();showToast('Player removed from the team.');}
-  if(button.id==='team-leave'){if(!await confirmDialog({title:'Leave this team?',message:'Your training stays yours. Your coach will stop seeing your shared sessions.',confirmLabel:'Leave team',danger:true}))return;button.disabled=true;const {leaveTeam}=await import('./team.js');await leaveTeam(getState());refresh();showToast('You left the team.');}
+  if(button.id==='team-leave'){if(!await confirmDialog({title:'Leave this team?',message:'Your coach keeps sessions already shared with this team. Future sessions won’t be shared with this team after you leave.',confirmLabel:'Leave team',danger:true}))return;button.disabled=true;const {leaveTeam}=await import('./team.js');await leaveTeam(getState());refresh();showToast('You left the team.');}
  }catch(error){showToast(error.message||'Couldn’t update the team. Please try again.');}finally{if(button.isConnected)button.disabled=false;}};
  const submit=async event=>{const form=event.target;if(!form.matches('#create-team-form,#join-team-form'))return;event.preventDefault();if(!requireAuth()||!validateForm(form))return;const button=form.querySelector('[type="submit"]');const message=form.querySelector('#team-form-message');const data=new FormData(form);button.disabled=true;message.textContent=form.id==='create-team-form'?'Creating your team…':'Joining your team…';try{const team=await import('./team.js');if(form.id==='create-team-form')await team.createTeam(getState(),{name:data.get('name'),sport:data.get('sport')});else await team.joinTeam(getState(),data.get('code'));refresh();showToast(form.id==='create-team-form'?'Team created. Share your code to invite players.':'You joined the team.');}catch(error){message.textContent=error.message;message.className='form-message error';}finally{if(button.isConnected)button.disabled=false;}};
  let version=0;const lookup=debounce(async input=>{const current=++version;const status=document.getElementById('team-code-hint');if(!status)return;if(input.value.length!==6){status.textContent='Use the six-character code from your coach.';return;}status.textContent='Checking team…';try{const response=await request(`/api/teams/lookup?code=${encodeURIComponent(input.value)}`);if(current===version&&status.isConnected)status.textContent=`Ready to join ${response.team.name}.`;}catch(error){if(current===version&&status.isConnected)status.textContent=error.message;}},400);

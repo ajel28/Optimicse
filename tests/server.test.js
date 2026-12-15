@@ -72,6 +72,26 @@ test('account, team, state and plan boundaries',async t=>{
     await request('/api/state',{method:'PUT',body:{sessions:[...own.sessions,session('new-shared','shared')]}});
     assert.deepEqual((await request(`/api/teams/${next.id}/sessions`,{token:'other'})).result.sessions.map(s=>s.id),['new-shared']);
   });
+  await t.test('leaving preserves only a snapshot of sessions shared with the departing team', async () => {
+    const next = (await request('/api/teams/current')).result.team;
+    const leave = await request('/api/teams/leave', { method: 'POST', body: { teamId: next.id } });
+    assert.equal(leave.status, 200);
+    const own = (await request('/api/state')).result.data;
+    await request('/api/state', { method: 'PUT', body: { sessions: [
+      ...own.sessions.map(s => ({ ...s, duration: 99 })), session('later', 'private')
+    ] } });
+    const history = (await request('/api/teams/' + next.id + '/sessions', { token: 'other' })).result.sessions;
+    assert.deepEqual(history.map(s => [s.id, s.duration, s.archived]), [['new-shared', 45, true]]);
+    assert.equal((await request('/api/teams/' + next.id + '/sessions', { token: 'coach' })).status, 403);
+    const current = (await request('/api/teams/current', { token: 'other' })).result.team;
+    assert.equal(current.departedSessions, undefined);
+    assert.equal(current.roster.length, 0);
+  });
+  await t.test('drill progress writes require a player', async () => {
+    const body = { drills: { saved: [], completed: ['first'] } };
+    assert.equal((await request('/api/state', { token: 'coach', method: 'PUT', body })).status, 403);
+    assert.equal((await request('/api/state', { method: 'PUT', body })).status, 200);
+  });
   await t.test('private paths and source implementation cannot be downloaded',async()=>{
     for(const route of ['/server/server.js','/server/data.json','/server/private/models/latest.json','/.env','/package.json','/tests/server.test.js','/scripts/build-www.mjs','/data/training.csv','/models/model.json'])assert.equal((await request(route)).status,404,route);
   });

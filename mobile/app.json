@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "OptimiCSe",
+    "slug": "optimicse",
+    "version": "0.1.0",
+    "scheme": "optimicse",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "bundleIdentifier": "com.optimicse.mobile",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.optimicse.mobile"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "react-native-auth0"
+    ]
+  }
+}

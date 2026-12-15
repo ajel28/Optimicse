@@ -61,8 +61,21 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
   }
   function safeTeam(team,sub) {
     if(!team) return null;
-    const {joinCode,plan,...rest}=team;
+    const {joinCode,plan,departedSessions,...rest}=team;
     return {...rest,...(team.coachSub===sub?{joinCode}:{hasCode:true})};
+  }
+  async function sharedByMember(team, sub) {
+    const record = await storage.get(sub);
+    return (record?.data?.sessions || [])
+      .filter(s => s.visibility === 'shared' && (s.sharedWithTeamId || record.data.team?.id) === team.id)
+      .map(s => ({ ...s, playerSub: sub }));
+  }
+  function mergeSessionHistory(older, newer) {
+    const sessions = new Map();
+    for (const session of [...older, ...newer]) {
+      sessions.set(JSON.stringify([session.playerSub, session.id]), session);
+    }
+    return [...sessions.values()];
   }
   const listeners=new Map();
   function notify(sub,type) {for(const response of listeners.get(sub)||[])response.write(`event: change\ndata: ${JSON.stringify({type})}\n\n`);}
@@ -130,6 +143,14 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
       }
     }
     const role=await roleFor(req);
+    if (role === 'coach' && body.drills !== undefined) {
+      const progress = old?.data?.drills || { saved: [], completed: [] };
+      for (const key of ['saved', 'completed']) {
+        if (body.drills?.[key] !== undefined && JSON.stringify(body.drills[key]) !== JSON.stringify(progress[key] || []))
+          throw new HttpError(403, 'Drill progress is for players only.');
+      }
+      data.drills = progress;
+    }
     if(body.plans?.length) {
       if(role!=='coach')throw new HttpError(403,'Only coaches can save training plans.');
       if(!Array.isArray(body.plans)||body.plans.length>100)throw new HttpError(400,'Invalid plans.');
@@ -180,6 +201,10 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
   })));
   app.post('/api/teams/leave',auth,requireRole('player'),asyncRoute(async(req,res)=>serialized(async()=>{
     const team=await teamFor(req,String(req.body?.teamId||''));
+    const member = team.roster.find(m => m.sub === req.sub);
+    const playerName = [member.firstName, member.lastName].filter(Boolean).join(' ') || member.username || 'Former player';
+    const history = (await sharedByMember(team, req.sub)).map(s => ({ ...s, playerName, archived: true }));
+    team.departedSessions = mergeSessionHistory(team.departedSessions || [], history);
     team.roster=team.roster.filter(member=>member.sub!==req.sub);
     if(team.plan)for(const items of Object.values(team.plan.sessions||{}))for(let i=items.length-1;i>=0;i--)if(items[i].playerSub===req.sub)items.splice(i,1);
     await storage.putTeam(team);notifyTeam(team);notify(req.sub,'team');res.json({ok:true});
@@ -196,8 +221,8 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
   })));
   app.get('/api/teams/:teamId/sessions',auth,requireRole('coach'),asyncRoute(async(req,res)=>{
     const team=await teamFor(req,req.params.teamId,true);const sessions=[];
-    for(const member of team.roster||[]){const record=await storage.get(member.sub);for(const session of record?.data?.sessions||[])if(session.visibility==='shared'&&(session.sharedWithTeamId||record.data.team?.id)===team.id)sessions.push({...session,playerSub:member.sub});}
-    res.json({sessions});
+    for (const member of team.roster || []) sessions.push(...await sharedByMember(team, member.sub));
+    res.json({sessions: mergeSessionHistory(team.departedSessions || [], sessions)});
   }));
   app.get('/api/teams/:teamId/plan',auth,requireRole('coach'),asyncRoute(async(req,res)=>{const team=await teamFor(req,req.params.teamId,true);res.json({plan:team.plan||null});}));
   app.put('/api/teams/:teamId/plan',auth,requireRole('coach'),asyncRoute(async(req,res)=>serialized(async()=>{

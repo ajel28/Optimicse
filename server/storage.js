@@ -19,22 +19,40 @@ export function memoryStorage(seed = {}) {
   };
 }
 
-export async function createStorage({ databaseUrl = '', dataFile } = {}) {
+export async function createStorage({ databaseUrl = '', databaseSchema = '', dataFile } = {}) {
+  if (databaseSchema && (databaseSchema !== 'optimicse_private' || !databaseUrl)) {
+    throw new Error('DATABASE_SCHEMA requires optimicse_private and a DATABASE_URL.');
+  }
   if (databaseUrl) {
     const { default:pg } = await import('pg');
     const pool = new pg.Pool({connectionString:databaseUrl});
-    await pool.query('CREATE TABLE IF NOT EXISTS user_state (sub TEXT PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())');
-    await pool.query('CREATE TABLE IF NOT EXISTS teams (id TEXT PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())');
-    // A duplicate legacy code must be repaired by the owner before this constraint can be installed.
-    await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS teams_join_code ON teams ((data->>'joinCode'))");
+    const userTable = databaseSchema ? 'optimicse_private.user_state' : 'user_state';
+    const teamTable = databaseSchema ? 'optimicse_private.teams' : 'teams';
+    try {
+      if (databaseSchema) {
+        await pool.query('CREATE SCHEMA IF NOT EXISTS optimicse_private');
+        await pool.query('REVOKE ALL ON SCHEMA optimicse_private FROM PUBLIC');
+      }
+      await pool.query(`CREATE TABLE IF NOT EXISTS ${userTable} (sub TEXT PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+      await pool.query(`CREATE TABLE IF NOT EXISTS ${teamTable} (id TEXT PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+      // A duplicate legacy code must be repaired before the index can be installed.
+      await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS teams_join_code ON ${teamTable} ((data->>'joinCode'))`);
+      if (databaseSchema) {
+        await pool.query(`ALTER TABLE ${userTable} ENABLE ROW LEVEL SECURITY`);
+        await pool.query(`ALTER TABLE ${teamTable} ENABLE ROW LEVEL SECURITY`);
+      }
+    } catch (error) {
+      await pool.end();
+      throw error;
+    }
     return {
       kind:'postgres',
-      async get(sub) { return (await pool.query('SELECT data FROM user_state WHERE sub=$1',[sub])).rows[0]?.data || null; },
-      async put(sub, record) { await pool.query('INSERT INTO user_state(sub,data) VALUES($1,$2) ON CONFLICT(sub) DO UPDATE SET data=EXCLUDED.data,updated_at=now()',[sub,JSON.stringify(record)]); },
-      async getTeam(id) { return (await pool.query('SELECT data FROM teams WHERE id=$1',[id])).rows[0]?.data || null; },
-      async putTeam(team) { await pool.query('INSERT INTO teams(id,data) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET data=EXCLUDED.data,updated_at=now()',[team.id,JSON.stringify(team)]); },
-      async listTeams() { return (await pool.query('SELECT data FROM teams')).rows.map(row=>row.data); },
-      async listRecords() { return (await pool.query('SELECT data FROM user_state')).rows.map(row=>row.data); },
+      async get(sub) { return (await pool.query(`SELECT data FROM ${userTable} WHERE sub=$1`,[sub])).rows[0]?.data || null; },
+      async put(sub, record) { await pool.query(`INSERT INTO ${userTable}(sub,data) VALUES($1,$2) ON CONFLICT(sub) DO UPDATE SET data=EXCLUDED.data,updated_at=now()`,[sub,JSON.stringify(record)]); },
+      async getTeam(id) { return (await pool.query(`SELECT data FROM ${teamTable} WHERE id=$1`,[id])).rows[0]?.data || null; },
+      async putTeam(team) { await pool.query(`INSERT INTO ${teamTable}(id,data) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET data=EXCLUDED.data,updated_at=now()`,[team.id,JSON.stringify(team)]); },
+      async listTeams() { return (await pool.query(`SELECT data FROM ${teamTable}`)).rows.map(row=>row.data); },
+      async listRecords() { return (await pool.query(`SELECT data FROM ${userTable}`)).rows.map(row=>row.data); },
       async close() { await pool.end(); },
     };
   }

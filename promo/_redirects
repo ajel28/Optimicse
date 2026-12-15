@@ -1,0 +1,2 @@
+/join/:code /join/index.html 200
+/join/:code/ /join/index.html 200

@@ -125,7 +125,7 @@ function sessionCardHtml(s) {
 // when the player is on a team; absent otherwise.
 export function visibilityToggleHtml(state) {
  const onTeam=Boolean(state.team?.id);const value=onTeam&&state.defaultVisibility==='shared'?'shared':'private';
- return `<div class="session-sharing">${segmented('visibility',[{value:'private',label:'Just my tracker'},...(onTeam?[{value:'shared',label:'My tracker + coach'}]:[])],value)}<p class="field-hint" id="sharing-consequence">${value==='shared'?'This session will also be visible to your current coach.':onTeam?'Only you will see this session.':'Only you will see this session. Join a team in Profile to share with a coach.'}</p></div>`;
+ return `<div class="session-sharing">${segmented('visibility',[{value:'private',label:'Just me'},...(onTeam?[{value:'shared',label:'Me + coach'}]:[])],value)}<p class="field-hint" id="sharing-consequence">${value==='shared'?'This session will also be visible to your current coach.':onTeam?'Only you will see this session.':'Only you will see this session. Join a team in Profile to share with a coach.'}</p></div>`;
 }
 
 // Small badge shown on history items when the session is shared.

@@ -1,3 +1,4 @@
+import { cmToFtIn } from '../height.js';
 import { getState, setState, SPORTS } from "../state.js";
 import { icon } from "../ui.js";
 import { esc } from "../utils.js";
@@ -7,24 +8,6 @@ import { isOnTeam, teamDisplayName, validateJoinCode } from "../team.js";
 function getInitial(name, email) {
   const n = name || email?.split("@")[0] || "";
   return n.charAt(0).toUpperCase() || "?";
-}
-
-export function cmToFtIn(cm) {
-  if (!cm || isNaN(cm) || cm <= 0) return { ft: "", inch: "" };
-  const totalIn = cm / 2.54;
-  let ft = Math.floor(totalIn / 12);
-  let inch = Math.round(totalIn % 12);
-  if (inch >= 12) {
-    ft += 1;
-    inch = 0;
-  }
-  return { ft, inch };
-}
-
-export function ftInToCm(ft, inch) {
-  const f = parseFloat(ft) || 0;
-  const i = parseFloat(inch) || 0;
-  return Math.round((f * 30.48 + i * 2.54) * 10) / 10;
 }
 
 export function renderHeightInputs(draft = null) {
@@ -43,7 +26,7 @@ export function renderHeightInputs(draft = null) {
   const { ft, inch } = cmToFtIn(heightCm);
   return `<div class="segmented-input">
     <div class="field-unit-wrap">
-      <label class="sr-only" for="pf-height-ft">Height in feet</label><input class="field-input" id="pf-height-ft" name="heightFt" type="number" inputmode="numeric" data-validate="number,positive" min="3" max="8" step="1" placeholder="5" value="${esc(ft)}">
+      <label class="sr-only" for="pf-height-ft">Height in feet</label><input class="field-input" id="pf-height-ft" name="heightFt" type="number" inputmode="numeric" data-validate="number,positive" min="2" max="8" step="1" placeholder="5" value="${esc(ft)}">
       <span class="field-unit">ft</span>
     </div>
     <div class="field-unit-wrap">
@@ -117,7 +100,7 @@ export function profileTeamSectionHtml() {
       <p class="profile-team-hint">Enter the 6-character code from your coach to link your sessions to the team.</p>
       <form id="profile-join-form" class="profile-join-form" novalidate>
         <div class="form-field">
-          <label class="field-label" for="profile-join-code">Team code</label>
+          <label class="field-label" for="profile-join-code">Join code</label>
           <input class="join-code-input" id="profile-join-code" name="code" inputmode="text" maxlength="6" autocomplete="off" spellcheck="false" placeholder="ABC123" data-validate="required,joincode" required>
           <span class="field-hint" id="profile-code-status" role="status"></span>
         </div>

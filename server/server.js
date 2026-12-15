@@ -10,7 +10,7 @@ const root=path.dirname(fileURLToPath(import.meta.url));
 const domain=process.env.AUTH0_DOMAIN||'dev-q0ifv2kkqu2dra0z.us.auth0.com';
 const audience=process.env.AUTH0_AUDIENCE||'https://optimicse.com/api';
 const verifyToken=createTokenVerifier({domain,audience});
-const storage=await createStorage({databaseUrl:process.env.DATABASE_URL||'',dataFile:process.env.DATA_FILE||path.join(root,'data.json')});
+const storage=await createStorage({databaseUrl:process.env.DATABASE_URL||'',databaseSchema:process.env.DATABASE_SCHEMA||'',dataFile:process.env.DATA_FILE||path.join(root,'data.json')});
 const model=await loadApprovedModel();
 const app=createApp({storage,verifyToken,opto:optoRoutes(model),config:{
   auth0:{domain,clientId:process.env.AUTH0_CLIENT_ID||'5LJ4kV7yH3ah3XtnZ3stcnUgzdXboSGt',audience},
