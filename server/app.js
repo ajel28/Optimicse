@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import express from 'express';
 import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -65,9 +66,11 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
     return {...rest,...(team.coachSub===sub?{joinCode}:{hasCode:true})};
   }
   async function sharedByMember(team, sub) {
-    const record = await storage.get(sub);
-    return (record?.data?.sessions || [])
-      .filter(s => s.visibility === 'shared' && (s.sharedWithTeamId || record.data.team?.id) === team.id)
+    return visibleSessions(team, sub, (await storage.get(sub))?.data);
+  }
+  function visibleSessions(team, sub, data) {
+    return (data?.sessions || [])
+      .filter(s => s.visibility === 'shared' && (s.sharedWithTeamId || data.team?.id) === team.id)
       .map(s => ({ ...s, playerSub: sub }));
   }
   function mergeSessionHistory(older, newer) {
@@ -135,6 +138,8 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
     const body=object(req.body,'Saved state');
     const data=validateState(body,old?.data||{});
     const membership=await currentTeam(req.sub);
+    if (body.expectedTeamId !== undefined && body.expectedTeamId !== membership?.id)
+      throw new HttpError(409, 'Team membership changed. Review your sharing setting.');
     if(body.sessions)for(const session of data.sessions){
       const previous=old?.data?.sessions?.find(item=>item.id===session.id);
       if(session.visibility==='shared') {
@@ -168,14 +173,24 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
     const updatedAt=new Date(Math.max(Date.now(),Date.parse(old?.updatedAt||0)+1||0)).toISOString();
     await storage.put(req.sub,{role:role||old?.role||null,ownerSub:req.sub,updatedAt,data});
     notify(req.sub,'state');
-    const team=await currentTeam(req.sub);
-    if(team){
-      const member=(team.roster||[]).find(member=>member.sub===req.sub);
-      if(member && data.profile) {
-        for(const key of ['username','firstName','lastName','photo','position']) member[key]=data.profile[key]||'';
-        await storage.putTeam(team);
+    const member = membership?.roster?.find(entry => entry.sub === req.sub);
+    if (member) {
+      let rosterChanged = false;
+      if (body.profile && data.profile) {
+        for (const key of ['username', 'firstName', 'lastName', 'photo', 'position']) {
+          const value = data.profile[key] || '';
+          if ((member[key] || '') !== value) {
+            member[key] = value;
+            rosterChanged = true;
+          }
+        }
+        if (rosterChanged) await storage.putTeam(membership);
       }
-      notify(team.coachSub,'team');
+      const sharedChanged = body.sessions && !isDeepStrictEqual(
+        visibleSessions(membership, req.sub, old?.data),
+        visibleSessions(membership, req.sub, data)
+      );
+      if (rosterChanged || sharedChanged) notify(membership.coachSub, 'team');
     }
     res.json({ok:true,updatedAt});
   })));

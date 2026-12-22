@@ -10,11 +10,11 @@ import Sheet from './ui/Sheet';
 import Touch, { thud } from './ui/Touch';
 
 type Props = {
-  open: boolean; date?: string; sport: string; team?: {id: string; name: string}; original: TrainingSession | null;
+  open: boolean; shareNewSession: boolean; date?: string; sport: string; team?: {id: string; name: string}; original: TrainingSession | null;
   onSaved: () => void; onCancel: () => void;
 };
 
-export default function LogSession({ open, date: initialDate, sport, team, original, onSaved, onCancel }: Props) {
+export default function LogSession({ open, shareNewSession, date: initialDate, sport, team, original, onSaved, onCancel }: Props) {
   const { getCredentials } = useAuth0();
   const [id] = useState(() => original?.id || 'mobile-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
   const [selectedSport, setSport] = useState(original?.sport || sport);
@@ -22,7 +22,7 @@ export default function LogSession({ open, date: initialDate, sport, team, origi
   const [minutes, setMinutes] = useState(original ? String(original.duration) : '45');
   const [notes, setNotes] = useState(original?.notes || '');
   const currentTeamShare = !!team && original?.visibility === 'shared' && (!original.sharedWithTeamId || team.id === original.sharedWithTeamId);
-  const [shared, setShared] = useState(currentTeamShare);
+  const [shared, setShared] = useState(original ? currentTeamShare : shareNewSession);
   const [picking, setPicking] = useState(false);
   const [more, setMore] = useState(false);
   const [values, setValues] = useState<Partial<Record<MetricKey,string>>>(() =>
@@ -101,7 +101,7 @@ export default function LogSession({ open, date: initialDate, sport, team, origi
     <Field label="Notes" value={notes} onChangeText={setNotes} maxLength={2000} editable={!busy} multiline placeholder="What did you work on?" />
     <View style={{ gap: 8 }}>
       {canShare && <Segments options={['private', 'shared'] as const} value={shared ? 'shared' : 'private'} disabled={busy}
-        labels={{ private: 'Only me', shared: 'Share with coach' }} onChange={value => setShared(value === 'shared')} />}
+        labels={{ private: 'Just me', shared: 'Me + coach' }} onChange={value => setShared(value === 'shared')} />}
       <Text style={type.small}>{shared ? 'The coach of ' + team?.name + ' will see this session.' : 'Only you can see this session.'}</Text>
     </View>
     {message ? <Notice>{message}</Notice> : null}

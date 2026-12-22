@@ -3,13 +3,14 @@ import { Alert, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useAuth0 } from 'react-native-auth0';
 import { loadAccount, loadPreferences, request } from '../account-api';
-import { CoachPlanEditor, PlayerPlan } from './PlanEditor';
+import { CoachPlanEditor, PlayerPlan, type EditorFocus } from './PlanEditor';
 import TeamPanel, { type TeamAction } from './TeamPanel';
 import { errorText, memberName, type BlockPlan, type Member, type Role, type SharedSession, type Team } from './plan-model';
 import Calendar from './Calendar';
 import DayAgenda from './DayAgenda';
 import { dayMarks, markFor, type Logged } from './day-marks';
 import { useScene } from './Scene';
+import useLiveUpdates from './useLiveUpdates';
 import { localDate } from '../training-api';
 import { Button, Loading, Notice, Pane, Prompt } from './ui/controls';
 import { thud } from './ui/Touch';
@@ -57,34 +58,30 @@ function AccountPlan({ getCredentials }: { getCredentials: GetCredentials }) {
   const [message, setMessage] = useState('');
   const operation = useRef(false);
   const revision = useRef(0);
-  const knownRole = useRef<Role | null>(null);
+  const liveVersion = useLiveUpdates(!dirty && !busy);
+  const [focus, setFocus] = useState<EditorFocus>({ scope: '', slot: null });
   const unsaved = useRef(false);
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    let pending = false;
-    async function update(initial: boolean) {
-      if (pending || operation.current || unsaved.current || (!initial && knownRole.current !== 'player')) return;
-      pending = true;
+    async function update() {
+      if (operation.current || unsaved.current) return;
       const startedAt = revision.current;
       try {
         const role: Role | null = await loadAccount(getCredentials);
         const next = await loadSnapshot(getCredentials, role);
         if (!active || revision.current !== startedAt || unsaved.current) return;
-        knownRole.current = role;
         setSnapshot(next);
         setNotice('');
-        if (role === 'coach') setEditorVersion(value => value + 1);
       } catch {
-        if (active && initial && revision.current === startedAt) setNotice('Couldn’t load your plan. Try refreshing.');
-      } finally {
-        pending = false;
+        if (active && revision.current === startedAt) setNotice('Couldn’t load your plan. Try refreshing.');
       }
     }
-    void update(true);
-    const refresh = setInterval(() => { void update(false); }, 15_000);
-    return () => { active = false; clearInterval(refresh); };
-  }, [getCredentials]));
+    void update();
+    return () => { active = false; };
+  // Re-run the focused loader when the stream invalidates this snapshot.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [getCredentials, liveVersion, dirty, busy]));
 
   function setPlanDirty(value: boolean) {
     unsaved.current = value;
@@ -107,7 +104,6 @@ function AccountPlan({ getCredentials }: { getCredentials: GetCredentials }) {
     await run(async () => {
       const role: Role | null = await loadAccount(getCredentials);
       const next = await loadSnapshot(getCredentials, role);
-      knownRole.current = role;
       setSnapshot(next);
       setPlanDirty(false);
       setEditorVersion(value => value + 1);
@@ -190,7 +186,7 @@ function AccountPlan({ getCredentials }: { getCredentials: GetCredentials }) {
       <Button label="Go to Home" onPress={() => router.navigate('/')} />
     </Prompt>}
     {snapshot?.role && <>
-      {snapshot.team && coach && <CoachPlanEditor key={snapshot.team.id + ':' + editorVersion} initialPlan={snapshot.plan} roster={snapshot.roster}
+      {snapshot.team && coach && <CoachPlanEditor key={snapshot.team.id + ':' + editorVersion + ':' + snapshot.plan?.updatedAt} focus={focus} onFocus={setFocus} initialPlan={snapshot.plan} roster={snapshot.roster}
         shared={snapshot.shared} disabled={busy} onDirty={setPlanDirty} onSave={save} />}
       {(!coach || snapshot.team) && calendar}
       {snapshot.team && !coach && <PlayerPlan key={snapshot.team.id} plan={snapshot.plan} day={day} onDay={setDay} />}

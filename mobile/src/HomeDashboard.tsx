@@ -15,11 +15,13 @@ import { colors, intensityColor, type } from './theme';
 import { Button, Loading, Meter, Notice, Pane, ui } from './ui/controls';
 import Icon from './ui/Icon';
 import Touch from './ui/Touch';
+import useLiveUpdates from './useLiveUpdates';
 import WeeklyTrend from './WeeklyTrend';
 import WeekRibbon from './WeekRibbon';
 
 type Team = { id?: string; name: string; joinCode?: string };
 type HomeData = {
+  shareNewSession: boolean;
   history: TrainingSession[]; team: Team | null; membership?: { id: string; name: string }; roster: Member[];
   plan: BlockPlan | null; wellness: Wellness | null; sport: string; goal: number;
 };
@@ -37,12 +39,16 @@ export default function HomeDashboard({ role, initialSport, initialMinutes, init
   const [attempt, setAttempt] = useState(0);
   const [logging, setLogging] = useState({ open: false, key: 0 });
   const [checking, setChecking] = useState({ open: false, key: 0 });
+  // A form keeps the records it opened with, so refreshing waits until it closes.
+  const editing = logging.open || checking.open;
+  const liveVersion = useLiveUpdates(!editing);
+  const [stale, setStale] = useState(false);
   const { day, setDay } = useScene();
   const coach = role === 'coach';
 
   useFocusEffect(useCallback(() => {
+    if (editing) return;
     let active = true;
-    setError(false);
     async function refresh() {
       const [{ data: preferences }, team, plan] = await Promise.all([
         loadPreferences(getCredentials),
@@ -52,8 +58,12 @@ export default function HomeDashboard({ role, initialSport, initialMinutes, init
       ]);
       const history = coach ? (team?.id ? await loadSharedTraining(getCredentials, team.id).catch(() => []) : []) : preferences.sessions ?? [];
       if (!active) return;
+      setError(false);
+      setStale(false);
+      const membership = preferences.team;
       setData({
-        history, team, plan, membership: preferences.team, roster: preferences.roster ?? [],
+        shareNewSession: !!membership && preferences.defaultVisibility === 'shared' && preferences.settings?.sharingTeamId === membership.id,
+        history, team, plan, membership, roster: preferences.roster ?? [],
         wellness: (preferences.wellness ?? []).find((row: Wellness) => row.date === localDate()) ?? null,
         sport: preferences.selectedSport || initialSport,
         goal: preferences.trainingGoalMinutes ?? initialMinutes,
@@ -61,14 +71,14 @@ export default function HomeDashboard({ role, initialSport, initialMinutes, init
     }
     void refresh().catch(() => { if (active) setError(true); });
     return () => { active = false; };
-  // `attempt` refetches after a save or an explicit retry.
+  // `attempt` refetches after a save or an explicit retry, `liveVersion` when the server reports a change.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt, coach, getCredentials, initialMinutes, initialSport]));
+  }, [attempt, coach, editing, getCredentials, initialMinutes, initialSport, liveVersion]));
 
   const marks = useMemo(() => dayMarks(data?.plan, data?.history ?? []), [data]);
   const team = data ? data.team : initialTeam;
   const sport = data?.sport ?? initialSport;
-  const again = () => setAttempt(value => value + 1);
+  const again = () => { setError(false); setAttempt(value => value + 1); };
   const today = localDate();
   const monday = mondayOf(today);
   const minutes = Array.from({ length: 7 }, (_, index) => markFor(marks, addDays(monday, index)).minutes).reduce((sum, value) => sum + value, 0);
@@ -95,7 +105,7 @@ export default function HomeDashboard({ role, initialSport, initialMinutes, init
       <Text style={[type.body, { color: colors.text }]}>{summary}</Text>
       {!coach && data && data.goal > 0 && <Meter label="Weekly training goal" value={minutes / data.goal} />}
     </View>
-    {error && <View style={{ gap: 4 }}><Notice>Couldn’t update your training. Check your connection.</Notice><Button kind="plain" icon="refresh" label="Try again" onPress={again} /></View>}
+    {error && <View style={{ gap: 4 }}><Notice>{data ? 'Couldn’t refresh. Showing your last update.' : 'Your training didn’t load. Check your connection.'}</Notice><Button kind="plain" icon="refresh" label="Try again" onPress={again} /></View>}
 
     {data && (!coach || team) && <View style={{ gap: 20 }}>
       <WeekRibbon day={day} onChange={setDay} marks={marks} />
@@ -111,7 +121,7 @@ export default function HomeDashboard({ role, initialSport, initialMinutes, init
       {team && <Button grow kind="soft" icon="training" label="Sessions" onPress={() => router.navigate('/training')} />}
     </View> : data && <View style={home.actions}>
       <Button grow icon="plus" label="Log session" onPress={() => setLogging(value => ({ open: true, key: value.key + 1 }))} />
-      <Button grow kind="soft" icon={data.wellness ? 'check' : 'heart'} label={data.wellness ? 'Checked in' : 'Check in'} accessibilityLabel={data.wellness ? 'Update today’s check-in' : 'Check in today'}
+      <Button grow kind="soft" icon={data.wellness ? 'check' : 'heart'} disabled={stale} label={data.wellness ? 'Checked in' : 'Check in'} accessibilityLabel={data.wellness ? 'Update today’s check-in' : 'Check in today'}
         onPress={() => setChecking(value => ({ open: true, key: value.key + 1 }))} />
     </View>}
 
@@ -131,10 +141,10 @@ export default function HomeDashboard({ role, initialSport, initialMinutes, init
     <OptoPanel key={`${attempt}:${role}:${team?.id || team?.name || ''}:${sport}`} coach={coach} hasTeam={Boolean(team)} getCredentials={getCredentials} />
 
     {data && !coach && <>
-      <LogSession key={'log' + logging.key} open={logging.open} original={null} sport={sport} team={data.membership} date={day <= today ? day : today}
-        onSaved={() => { setLogging(value => ({ ...value, open: false })); again(); }} onCancel={() => setLogging(value => ({ ...value, open: false }))} />
+      <LogSession key={'log' + logging.key} open={logging.open} shareNewSession={data.shareNewSession} original={null} sport={sport} team={data.membership} date={day <= today ? day : today}
+        onSaved={() => { setStale(true); setLogging(value => ({ ...value, open: false })); again(); }} onCancel={() => setLogging(value => ({ ...value, open: false }))} />
       <CheckIn key={'check' + checking.key} open={checking.open} original={data.wellness}
-        close={() => { setChecking(value => ({ ...value, open: false })); again(); }} />
+        close={() => { setStale(true); setChecking(value => ({ ...value, open: false })); again(); }} />
     </>}
   </>;
 }

@@ -18,9 +18,9 @@ Status describes the existing Expo implementation. “Done” means the main ope
 | Tracker | Enter vest metrics | LogSession | Distance and optional metrics → session | Manual entry exists. File import needs a format decision | in progress |
 | Tracker | Review weekly strip | Training / WeeklyTrend | Dated sessions → weekly totals | Match web metric, date boundaries and day selection | in progress |
 | Tracker | Log, edit and review history | Training / LogSession | Session list → dated session by ID | Native form and history filters | done |
-| Tracker | Set session audience | LogSession | Membership, audience → visibility and team scope | Switch exists. Remember last choice per account and revalidate membership | in progress |
+| Tracker | Set session audience | LogSession | Membership, audience → visibility and team scope | New sessions remember the last saved choice for this player and team. Edits retain their own audience. Simulator relaunch passed. Team-switch check pending. | in progress |
 | Player calendar | Compare plans with logged sessions | Calendar | Plan and sessions → selected day | Existing month grid. Propose swipeable week with expandable month | in progress |
-| Player calendar | Receive team updates | PlanWorkspace | Team changes → refreshed plan | Replace foreground polling with authenticated live updates and reconnect refresh | in progress |
+| Player calendar | Receive team updates | PlanWorkspace | Team changes → refreshed plan | Authenticated live updates with reconnect refresh. Two-device verification pending | in progress |
 | Development | Choose improvement areas | DrillLibrary | Player focus → preferences | Add editable focus selection | not started |
 | Development | Match drills to focus | DrillLibrary | Focus, catalog, completions → suggestions | Reuse deterministic matching and explain why each drill appears | not started |
 | Development | Watch drill video | DrillLibrary | Catalog source → playback | External links exist. Approve in-app playback where source permits | in progress |
@@ -34,7 +34,7 @@ Status describes the existing Expo implementation. “Done” means the main ope
 | Team | Regenerate code | TeamPanel | Team → replacement code | Verify old code rejection after rotation on two clients | done |
 | Team | Review roster | TeamPanel | Team members → list | Cards and refresh | done |
 | Team | Remove member | TeamPanel | Member ID → updated membership | Confirm removal and check historical access | done |
-| Planner | See live roster tiles | PlanWorkspace / TeamPanel | Roster, shared sessions → player totals | Wire invalidation and test private totals on two clients | in progress |
+| Planner | See live roster tiles | PlanWorkspace / TeamPanel | Roster, shared sessions → player totals | Live refresh connected. Check private totals on two devices | in progress |
 | Planner | Navigate planning weeks | PlanWorkspace / PlanEditor | Week index → displayed or edited week | Keep coach planning calendar separate from player activity | in progress |
 | Planner | Set team-wide plan | PlanEditor | Team/week → plan entries | Native day and intensity controls | done |
 | Planner | Assign personal plan | PlanEditor | Member/week → scoped plan entries | Check visibility using two different players | done |
@@ -85,4 +85,12 @@ Compare the same inputs on web and phone. Test empty, loading, success, failure 
 
 ## Expo batch update
 
-The iPhone 18 Pro displayed the signed-in player’s drill catalog, filters and progress controls. The coach browse-only view is implemented. Signed-in coach visual verification remains open. Express regression tests covered frozen voluntary-departure history, privacy, cross-team access and rejection of coach progress writes. All 45 tests passed. Expo typecheck and lint passed.
+The iPhone 18 Pro displayed the signed-in player’s drill catalog, filters and progress controls. The coach browse-only view is implemented. Coach browsing passed for all three categories on iPhone 18 Pro. Express regression tests covered frozen voluntary-departure history, privacy, cross-team access and rejection of coach progress writes. All 45 tests passed. Expo typecheck and lint passed.
+
+### Training sharing preference
+
+The new-session editor remembers Just me or Me + coach after a successful save. Accounts without a team-specific preference start private. Express checks the expected team on shared mobile writes. The server regression suite passes 46 tests, and Expo typecheck and lint pass. Player relaunch passed on iPhone 18 Pro.
+
+### Live updates
+
+Home, Training history and Plan now subscribe while focused. Drafts pause live refresh. Two authenticated Express test clients verified the shared-session and plan events and private-session filtering. Separate API processes rely on a one-minute fallback. Physical-device testing remains open.

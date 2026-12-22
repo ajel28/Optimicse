@@ -1,6 +1,7 @@
 {
   "expo": {
     "name": "OptimiCSe",
+    "platforms": ["ios", "android"],
     "slug": "optimicse",
     "version": "0.1.0",
     "scheme": "optimicse",

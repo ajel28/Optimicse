@@ -54,7 +54,11 @@ function Board({ plan, slot, onSlot, intensityAt, doneAt, moving, disabled }: {
   </View>;
 }
 
+/** Which audience and day the coach has open. The workspace holds it, so saving doesn't lose their place. */
+export type EditorFocus = { scope: string; slot: Slot | null };
 type CoachEditorProps = {
+  focus: EditorFocus;
+  onFocus: (focus: EditorFocus) => void;
   initialPlan: BlockPlan | null;
   roster: Member[];
   shared: SharedSession[] | null;
@@ -63,12 +67,12 @@ type CoachEditorProps = {
   onSave: (plan: BlockPlan, baseline?: string) => Promise<BlockPlan | null>;
 };
 
-export function CoachPlanEditor({ initialPlan, roster, shared, disabled, onDirty, onSave }: CoachEditorProps) {
+export function CoachPlanEditor({ focus, onFocus, initialPlan, roster, shared, disabled, onDirty, onSave }: CoachEditorProps) {
   const [draft, setDraft] = useState(() => initialPlan || newPlan());
   const [baseline, setBaseline] = useState(initialPlan?.updatedAt);
   const [dirty, setDirty] = useState(false);
-  const [scope, setScope] = useState('');
-  const [slot, setSlot] = useState<Slot>(() => slotFor(draft, localDate()) || { week: draft.activeWeek, day: 'mon' });
+  const { scope } = focus;
+  const slot = focus.slot || slotFor(draft, localDate()) || { week: draft.activeWeek, day: 'mon' as const };
   const [moving, setMoving] = useState<Slot | null>(null);
   const [validation, setValidation] = useState('');
   const { week, day } = slot;
@@ -104,7 +108,7 @@ export function CoachPlanEditor({ initialPlan, roster, shared, disabled, onDirty
       edit({ ...draft, sessions });
     }
     setMoving(null);
-    setSlot(target);
+    onFocus({ scope, slot: target });
   }
 
   function copyWeek() {
@@ -142,7 +146,7 @@ export function CoachPlanEditor({ initialPlan, roster, shared, disabled, onDirty
   return <View style={{ gap: 22 }}>
     {roster.length > 0 && <Choices options={['', ...roster.map(member => member.sub)]} value={selectedScope} disabled={disabled}
       labels={{ '': 'Whole team', ...Object.fromEntries(roster.map((member, index) => [member.sub, memberName(member, index)])) }}
-      onChange={value => { setScope(value); setMoving(null); }} />}
+      onChange={value => { onFocus({ scope: value, slot }); setMoving(null); }} />}
     <Board plan={draft} slot={slot} onSlot={pick} moving={moving} disabled={disabled} intensityAt={at => entryAt(at)?.intensity} doneAt={completedOn} />
 
     <Animated.View key={week + day} entering={FadeIn.duration(200)} style={{ gap: 12 }}>
