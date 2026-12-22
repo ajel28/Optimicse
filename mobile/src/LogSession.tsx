@@ -5,11 +5,11 @@ import { colors, styles } from '../App';
 import { localDate, metrics, persistSession, sports, type TrainingSession, type MetricKey } from '../training-api';
 
 type Props = {
-  sport: string; team?: {id: string; name: string}; original: TrainingSession | null;
+  shareNewSession: boolean; sport: string; team?: {id: string; name: string}; original: TrainingSession | null;
   onSaved: () => void; onCancel: () => void;
 };
 
-export default function LogSession({ sport, team, original, onSaved, onCancel }: Props) {
+export default function LogSession({ shareNewSession, sport, team, original, onSaved, onCancel }: Props) {
   const { getCredentials } = useAuth0();
   const [id] = useState(() => original?.id || 'mobile-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
   const [selectedSport, setSport] = useState(original?.sport || sport);
@@ -17,7 +17,7 @@ export default function LogSession({ sport, team, original, onSaved, onCancel }:
   const [minutes, setMinutes] = useState(original ? String(original.duration) : '');
   const [notes, setNotes] = useState(original?.notes || '');
   const currentTeamShare = !!team && original?.visibility === 'shared' && (!original.sharedWithTeamId || team.id === original.sharedWithTeamId);
-  const [shared, setShared] = useState(currentTeamShare);
+  const [shared, setShared] = useState(original ? currentTeamShare : shareNewSession);
   const [more, setMore] = useState(false);
   const [values, setValues] = useState<Partial<Record<MetricKey,string>>>(() =>
     Object.fromEntries(metrics.map(({key}) => [key, original?.[key] ? String(original[key]) : ''])));
@@ -88,9 +88,9 @@ export default function LogSession({ sport, team, original, onSaved, onCancel }:
       <TextInput accessibilityLabel={label} value={values[key]} onChangeText={v => setValues(old => ({...old, [key]: v}))}
         editable={!busy} keyboardType="decimal-pad" style={styles.input} /></View>)}
     <Text style={styles.description}>Sharing</Text>
-    <View style={styles.choiceRow}>{choice('Private', !shared, () => setShared(false))}
+    <View style={styles.choiceRow}>{choice('Just me', !shared, () => setShared(false))}
       {team && (!original?.sharedWithTeamId || original.sharedWithTeamId === team.id) &&
-        choice('Share with coach', shared, () => setShared(true))}</View>
+        choice('Me + coach', shared, () => setShared(true))}</View>
     <Text style={styles.description}>{shared ? 'Shared with the coach of ' + team?.name + '.' : 'Only you can see this session.'}</Text>
     {message ? <Text accessibilityLiveRegion="polite" style={styles.errorText}>{message}</Text> : null}
     <Pressable accessibilityRole="button" disabled={busy} onPress={submit} style={styles.accountButton}>

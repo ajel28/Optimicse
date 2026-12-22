@@ -1,3 +1,4 @@
+import useLiveUpdates from './useLiveUpdates';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { Link, useFocusEffect } from 'expo-router';
@@ -10,7 +11,7 @@ import CheckIn from './CheckIn';
 
 type Member = { sub: string; username?: string; firstName?: string; lastName?: string };
 type Team = { id: string; name: string; roster?: Member[] };
-type Data = {role: 'coach' | 'player' | null; sport: string; sessions: TrainingSession[]; team?: Team; wellness: Wellness | null; goal?: number};
+type Data = {shareNewSession: boolean; role: 'coach' | 'player' | null; sport: string; sessions: TrainingSession[]; team?: Team; wellness: Wellness | null; goal?: number};
 type Panel = { type: 'history' } | { type: 'editor'; original: TrainingSession | null } | {type:'checkin'};
 
 function dateLabel(date: string) {
@@ -31,16 +32,20 @@ function AccountTraining() {
   const [failed,setFailed] = useState(false);
   const [limit,setLimit] = useState(12);
   const [panel,setPanel] = useState<Panel>({type:'history'});
+  const liveVersion = useLiveUpdates(panel.type === 'history');
   const [expanded,setExpanded] = useState<string | null>(null);
   const [filter,setFilter] = useState('All');
   useFocusEffect(useCallback(() => {
+    if (panel.type !== 'history') return;
     let active = true;
     setFailed(false);
     async function load() {
       const [role, {data: state}] = await Promise.all([loadAccount(getCredentials), loadPreferences(getCredentials)]);
       const team: Team | undefined = state.team || undefined;
       const sessions: TrainingSession[] = role === 'coach' ? (team ? await loadSharedTraining(getCredentials,team.id) : []) : state.sessions || [];
-      if (active) setData({role, sport: state.selectedSport, goal: state.trainingGoalMinutes, team,
+      if (!active) return;
+      setFilter(current => sessions.some(entry => entry.sport === current) ? current : 'All');
+      setData({role, shareNewSession: !!team && state.defaultVisibility === 'shared' && state.settings?.sharingTeamId === team.id, sport: state.selectedSport, goal: state.trainingGoalMinutes, team,
         sessions: sessions.slice().sort((a,b) => b.date.localeCompare(a.date)),
         wellness: (state.wellness || []).find((w: Wellness) => w.date === localDate()) || null});
     }
@@ -48,14 +53,14 @@ function AccountTraining() {
     return () => {active=false;};
   // Saving or cancelling the editor requests a fresh server snapshot while this tab stays focused.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [getCredentials, refresh]));
-  function close() {setPanel({type:'history'}); setRefresh(n=>n+1);}
+  }, [getCredentials, refresh, liveVersion, panel.type]));
+  function close() {setData(null); setPanel({type:'history'}); setRefresh(n=>n+1);}
   if (failed) return <View style={styles.statusCard}><Text style={styles.description}>Couldn’t load training.</Text>
     <Pressable accessibilityRole="button" onPress={close} style={styles.retry}><Text style={styles.retryLabel}>Try again</Text></Pressable></View>;
   if (!data) return <ActivityIndicator color={colors.primary} />;
   if (!data.role || !data.sport) return <View style={styles.statusCard}><Text style={styles.description}>Finish setting up your account to use Training.</Text><Link href="/" style={styles.retryLabel}>Go to Home</Link></View>;
   const coach = data.role === 'coach';
-  if (!coach && panel.type === 'editor') return <LogSession original={panel.original} team={data.team}
+  if (!coach && panel.type === 'editor') return <LogSession key={data.team?.id || 'teamless'} shareNewSession={data.shareNewSession} original={panel.original} team={data.team}
     sport={data.sport} onSaved={close} onCancel={close}/>;
   if (!coach && panel.type === 'checkin') return <CheckIn original={data.wellness} close={close}/>;
   const scoped = filter === 'All' ? data.sessions : data.sessions.filter(s => s.sport === filter);

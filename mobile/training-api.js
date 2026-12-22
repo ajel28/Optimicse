@@ -50,7 +50,14 @@ export async function persistSession(credentials, draft, original, teamId) {
     const updated = existing ? sessions.map(s => s.id === draft.id ? draft : s) : [draft, ...sessions];
     try {
       await request(credentials, '/api/state', {
-        method: 'PUT', headers: { 'If-Match': etag }, body: { sessions: updated },
+        method: 'PUT', headers: { 'If-Match': etag }, body: {
+          sessions: updated,
+          ...(draft.visibility === 'shared' && { expectedTeamId: teamId }),
+          ...(!original && {
+            defaultVisibility: draft.visibility || 'private',
+            settings: { ...data.settings, sharingTeamId: draft.visibility === 'shared' ? teamId : null },
+          }),
+        },
       });
       return;
     } catch (error) {

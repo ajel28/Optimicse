@@ -1,3 +1,4 @@
+import useLiveUpdates from './useLiveUpdates';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { Link, useFocusEffect } from 'expo-router';
@@ -54,34 +55,31 @@ function AccountPlan({ getCredentials }: { getCredentials: GetCredentials }) {
   const [message, setMessage] = useState('');
   const operation = useRef(false);
   const revision = useRef(0);
-  const knownRole = useRef<Role | null>(null);
+  const liveVersion = useLiveUpdates(!dirty && !busy);
   const unsaved = useRef(false);
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    let pending = false;
-    async function update(initial: boolean) {
-      if (pending || operation.current || unsaved.current || (!initial && knownRole.current !== 'player')) return;
-      pending = true;
+
+    async function update() {
+      if (operation.current || unsaved.current) return;
       const startedAt = revision.current;
       try {
         const role: Role | null = await loadAccount(getCredentials);
         const next = await loadSnapshot(getCredentials, role);
         if (!active || revision.current !== startedAt || unsaved.current) return;
-        knownRole.current = role;
         setSnapshot(next);
         setNotice('');
-        if (role === 'coach') setEditorVersion(value => value + 1);
+
       } catch {
-        if (active && initial && revision.current === startedAt) setNotice('Couldn’t load your plan. Try refreshing.');
-      } finally {
-        pending = false;
+        if (active && revision.current === startedAt) setNotice('Couldn’t load your plan. Try refreshing.');
       }
     }
-    void update(true);
-    const refresh = setInterval(() => { void update(false); }, 15_000);
-    return () => { active = false; clearInterval(refresh); };
-  }, [getCredentials]));
+    void update();
+    return () => { active = false; };
+  // Re-run the focused loader when the stream invalidates this snapshot.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [getCredentials, liveVersion, dirty, busy]));
 
   function setPlanDirty(value: boolean) {
     unsaved.current = value;
@@ -104,7 +102,6 @@ function AccountPlan({ getCredentials }: { getCredentials: GetCredentials }) {
     await run(async () => {
       const role: Role | null = await loadAccount(getCredentials);
       const next = await loadSnapshot(getCredentials, role);
-      knownRole.current = role;
       setSnapshot(next);
       setPlanDirty(false);
       setEditorVersion(value => value + 1);
@@ -177,7 +174,7 @@ function AccountPlan({ getCredentials }: { getCredentials: GetCredentials }) {
       <TeamPanel role={snapshot.role} team={snapshot.team} roster={snapshot.roster} shared={snapshot.shared}
         disabled={busy} planDirty={dirty} onAction={teamAction} />
       {snapshot.team && (snapshot.role === 'coach'
-        ? <CoachPlanEditor key={snapshot.team.id + ':' + editorVersion} initialPlan={snapshot.plan} roster={snapshot.roster}
+        ? <CoachPlanEditor key={snapshot.team.id + ':' + editorVersion + ':' + snapshot.plan?.updatedAt} initialPlan={snapshot.plan} roster={snapshot.roster}
           shared={snapshot.shared} disabled={busy} onDirty={setPlanDirty} onSave={save} />
         : <PlayerPlan key={snapshot.team.id} plan={snapshot.plan} />)}
     </>}

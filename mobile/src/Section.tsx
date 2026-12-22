@@ -6,7 +6,7 @@ import brandMark from '../assets/brand-mark.webp';
 
 export default function Section({ title, children }: PropsWithChildren<{title: string}>) {
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+    <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       <View style={styles.header}>
         <Image source={brandMark} style={styles.mark} accessibilityIgnoresInvertColors />
         <Text style={styles.brand}>OptimiCSe</Text>

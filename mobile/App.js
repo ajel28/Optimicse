@@ -32,7 +32,7 @@ export default function Home() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
       <StatusBar style="light" />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Image source={brandMark} style={styles.mark} accessibilityIgnoresInvertColors />
           <Text style={styles.brand}>OptimiCSe</Text>

@@ -35,6 +35,14 @@ test('account, team, state and plan boundaries',async t=>{
     assert.equal((await request(`/api/teams/${team.id}/sessions`)).status,403);
     assert.equal((await request(`/api/teams/${team.id}`,{token:'other'})).status,403);
   });
+  await t.test('stale team confirmation cannot share a session or change its default', async () => {
+    const result = await request('/api/state', { method: 'PUT', body: {
+      expectedTeamId: 'previous-team', sessions: [session('stale', 'shared')], defaultVisibility: 'shared'
+    } });
+    assert.equal(result.status, 409);
+    const saved = (await request('/api/state')).result.data;
+    assert.equal(saved.sessions.some(s => s.id === 'stale'), false);
+  });
   await t.test('membership and another person’s data cannot be forged through state',async()=>{
     await request('/api/state',{method:'PUT',body:{team:{id:'forged'},roster:[{sub:'forged'}],sharedSessions:[session('forged')]}});
     const saved=await request('/api/state');
@@ -115,4 +123,50 @@ test('authenticated event stream announces changes without athlete data',async t
   const change=new TextDecoder().decode((await reader.read()).value);
   assert.match(change,/"type":"state"/);assert.doesNotMatch(change,/secret-private|distance|profile/);
   controller.abort();
+});
+
+test('coach and player streams refresh authorized session and plan views', {timeout: 10000}, async t => {
+  const f = await fixture();
+  t.after(f.close);
+  for (const token of ['coach', 'player']) {
+    await f.request('/api/account', { token, method: 'POST', body: { role: token } });
+  }
+  const team = (await f.request('/api/teams', { token: 'coach', method: 'POST', body: { name: 'Live' } })).result.team;
+  await f.request('/api/teams/join', { method: 'POST', body: { code: team.joinCode } });
+  async function subscribe(token) {
+    const controller = new AbortController();
+    t.after(() => controller.abort());
+    const response = await fetch(f.base + '/api/events', {
+      headers: { Authorization: 'Bearer ' + token }, signal: controller.signal,
+    });
+    const reader = response.body.getReader();
+    const read = async () => new TextDecoder().decode((await reader.read()).value);
+    assert.match(await read(), /event: ready/);
+    return read;
+  }
+  const coach = await subscribe('coach');
+  await f.request('/api/state', { method: 'PUT', body: {
+    sessions: [session('hidden'), session('visible', 'shared')]
+  } });
+  const change = await coach();
+  assert.match(change, /"type":"team"/);
+  assert.doesNotMatch(change, /hidden|visible/);
+  const base = '/api/teams/' + team.id;
+  const list = await f.request(base + '/sessions', { token: 'coach' });
+  assert.deepEqual(list.result.sessions.map(s => s.id), ['visible']);
+  const player = await subscribe('player');
+  // A plan event acts as an ordered barrier for the coach stream.
+  const saved = (await f.request('/api/state')).result.data.sessions;
+  for (const sessions of [[session('private-only'), ...saved], saved]) {
+    assert.equal((await f.request('/api/state', {method:'PUT', body:{sessions}})).status, 200);
+    assert.match(await player(), /"type":"state"/);
+  }
+  const plan = { id:'live-plan', type:'block', title:'New plan', startDate:'2026-12-14', activeWeek:1,
+    sessions:{1:[{day:'mon',intensity:'moderate'}],2:[],3:[],4:[]} };
+  assert.equal((await f.request(base + '/plan', { token:'coach', method:'PUT', body:{plan} })).status, 200);
+  assert.match(await player(), /"type":"plan"/);
+  assert.match(await coach(), /"type":"plan"/);
+  await f.request('/api/state', {method:'PUT', body:{sessions:[session('visible')]}});
+  assert.match(await coach(), /"type":"team"/);
+  assert.equal((await f.request('/api/plans')).result.plans[0].title, plan.title);
 });
