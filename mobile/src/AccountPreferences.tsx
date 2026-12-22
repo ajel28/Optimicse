@@ -1,8 +1,11 @@
 import { useRef, useState } from 'react';
-import { Pressable, Switch, Text, TextInput, View } from 'react-native';
+import { Switch, Text, View } from 'react-native';
 import { loadPreferences, request } from '../account-api';
 import { sports } from '../training-api';
-import { styles } from '../App';
+import { colors, type } from './theme';
+import { Button, Choices, Field, Notice, Slider, ui } from './ui/controls';
+import Sheet from './ui/Sheet';
+import { thud } from './ui/Touch';
 
 type Props = { credentials: Parameters<typeof loadPreferences>[0]; player: boolean; saved: () => void };
 export default function AccountPreferences({ credentials, player, saved }: Props) {
@@ -15,12 +18,13 @@ export default function AccountPreferences({ credentials, player, saved }: Props
   const [minutes, setMinutes] = useState('');
   const [opto, setOpto] = useState(true);
   const [note, setNote] = useState('');
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   async function run(action: () => Promise<void>) {
     if (lock.current) return;
-    lock.current = true; setBusy(true); setNote('');
-    try { await action(); } catch (e) { setNote(e instanceof Error ? e.message : 'Couldn’t connect. Try again.'); }
+    lock.current = true; setBusy(true); setNote(''); setFailed(false);
+    try { await action(); } catch (e) { setFailed(true); setNote(e instanceof Error ? e.message : 'Couldn’t connect. Try again.'); }
     finally { lock.current = false; setBusy(false); }
   }
   function open() {
@@ -39,22 +43,32 @@ export default function AccountPreferences({ credentials, player, saved }: Props
         profile:{...source.data.profile,firstName:name.trim(),lastName:last.trim(),bio:bio.trim(),position:position.trim(),sport},
         ...(player && {settings:{...source.data.settings,optoEnabled:opto}}),
       }});
-      setSource(null); setNote('Preferences saved.'); saved();
+      setSource(null); thud(); setNote('Profile saved.'); saved();
     });
   }
-  return <View style={styles.statusCard}>
-    <Pressable accessibilityRole="button" disabled={busy} onPress={open} style={styles.retry}><Text style={styles.retryLabel}>{source ? 'Reload saved preferences' : 'Edit profile & preferences'}</Text></Pressable>
-    {source && <>
-      <Text style={styles.description}>First name</Text><TextInput accessibilityLabel="First name" value={name} maxLength={100} onChangeText={setName} style={styles.input}/>
-      <Text style={styles.description}>Last name</Text><TextInput accessibilityLabel="Last name" value={last} maxLength={100} onChangeText={setLast} style={styles.input}/>
-      <Text style={styles.description}>Bio</Text><TextInput accessibilityLabel="Bio" value={bio} maxLength={280} multiline onChangeText={setBio} style={styles.input}/>
-      {player && <><Text style={styles.description}>Position</Text><TextInput accessibilityLabel="Position" value={position} maxLength={100} onChangeText={setPosition} style={styles.input}/></>}
-      <Text style={styles.description}>Main sport</Text><View style={styles.choiceRow}>{sports.map(s=><Pressable key={s} accessibilityRole="radio" accessibilityState={{checked:sport===s}} style={[styles.choice,sport===s && styles.selectedChoice]} onPress={()=>setSport(s)}><Text style={styles.choiceText}>{s}</Text></Pressable>)}</View>
-      <Text style={styles.description}>Weekly training goal (minutes)</Text><TextInput accessibilityLabel="Weekly goal in minutes" value={minutes} onChangeText={setMinutes} keyboardType="number-pad" style={styles.input}/>
-      {player && <View style={styles.statusRow}><Text style={styles.description}>Opto insights</Text><Switch accessibilityLabel="Opto insights" value={opto} onValueChange={setOpto}/></View>}
-      <Pressable accessibilityRole="button" disabled={busy} onPress={save} style={styles.accountButton}><Text style={styles.accountButtonLabel}>Save preferences</Text></Pressable>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={()=>{setSource(null);setNote('');}} style={styles.retry}><Text style={styles.retryLabel}>Cancel</Text></Pressable>
-    </>}
-    {note ? <Text accessibilityLiveRegion="polite" style={styles.description}>{note}</Text> : null}
+  // The sheet keeps its last values while it slides away, so its fields never blank out on screen.
+  const message = note ? <Notice tone={failed ? 'danger' : 'quiet'}>{note}</Notice> : null;
+  return <View style={{ gap: 8 }}>
+    <Button kind="soft" label={busy && !source ? 'Opening…' : 'Edit profile and goals'} disabled={busy} onPress={open} />
+    {!source && message}
+    <Sheet open={Boolean(source)} title="Profile and goals" busy={busy} onClose={() => { setSource(null); setNote(''); }}>
+      <View style={{ flexDirection: 'row', gap: 12 }}>
+        <View style={{ flex: 1 }}><Field label="First name" value={name} maxLength={100} onChangeText={setName} /></View>
+        <View style={{ flex: 1 }}><Field label="Last name" value={last} maxLength={100} onChangeText={setLast} /></View>
+      </View>
+      {player && <Field label="Position" value={position} maxLength={100} onChangeText={setPosition} placeholder="Midfielder" />}
+      <Field label="Bio" value={bio} maxLength={280} multiline onChangeText={setBio} />
+      <View style={{ gap: 8 }}><Text style={type.label}>Main sport</Text><Choices wrap options={sports} value={sport} onChange={setSport} disabled={busy} /></View>
+      <View style={{ gap: 4 }}>
+        <Slider label="Weekly goal" min={0} max={900} step={15} value={Number(minutes) || 0} disabled={busy} onChange={value => setMinutes(String(value))} />
+        <Field label="Weekly goal in minutes" value={minutes} onChangeText={setMinutes} keyboardType="number-pad" maxLength={5} />
+      </View>
+      {player && <View style={ui.between}>
+        <View style={{ flex: 1 }}><Text style={type.strong}>Opto insights</Text><Text style={type.small}>Looks for patterns in the sessions you log</Text></View>
+        <Switch accessibilityLabel="Opto insights" value={opto} onValueChange={setOpto} trackColor={{ true: colors.primary, false: colors.border }} thumbColor={colors.text} />
+      </View>}
+      {message}
+      <Button label={busy ? 'Saving…' : 'Save'} disabled={busy} onPress={save} />
+    </Sheet>
   </View>;
 }

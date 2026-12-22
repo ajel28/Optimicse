@@ -1,38 +1,41 @@
 import { Suspense, lazy, type PropsWithChildren } from 'react';
-import { ActivityIndicator, TurboModuleRegistry, View } from 'react-native';
-import { NativeTabs } from 'expo-router/native-tabs';
+import { StatusBar } from 'expo-status-bar';
+import { Tabs } from 'expo-router/js-tabs';
+import { DarkTheme, ThemeProvider } from 'expo-router/react-navigation';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { authClientId, authDomain } from '../../account-api';
-import { colors } from '../../App';
+import { authReady } from '../auth-ready';
+import Scene from '../Scene';
+import TabBar from '../TabBar';
+import { colors } from '../theme';
 
 const SessionProvider = lazy(() => import('../SessionProvider'));
-const tabs = [
-  { name: 'index', label: 'Home', sf: 'house.fill', md: 'home' },
-  { name: 'training', label: 'Training', sf: 'waveform.path.ecg', md: 'monitor_heart' },
-  { name: 'plan', label: 'Plan', sf: 'calendar', md: 'calendar_month' },
-  { name: 'drills', label: 'Drills', sf: 'scope', md: 'target' },
-  { name: 'profile', label: 'Profile', sf: 'person.crop.circle', md: 'person' },
-] as const;
+// Screens are see-through: the scene behind them stays put while tabs change.
+const theme = { ...DarkTheme, colors: { ...DarkTheme.colors, primary: colors.primary, background: 'transparent', card: 'transparent', text: colors.text } };
 
 function Session({ children }: PropsWithChildren) {
-  if (!TurboModuleRegistry.get('A0Auth0') || !authDomain || !authClientId) return children;
-  return <Suspense fallback={<View style={{ flex: 1, backgroundColor: colors.base, justifyContent: 'center' }}>
-    <ActivityIndicator color={colors.primary} />
-  </View>}>
+  if (!authReady || !authDomain || !authClientId) return children;
+  return <Suspense fallback={null}>
     <SessionProvider domain={authDomain} clientId={authClientId}>{children}</SessionProvider>
   </Suspense>;
 }
 
 export default function Layout() {
-  return <Session>
-    <NativeTabs tintColor={colors.primary} backgroundColor={colors.panel}
-      labelStyle={{ default: { color: colors.muted }, selected: { color: colors.primary } }}
-      iconColor={{ default: colors.muted, selected: colors.primary }}
-      disableTransparentOnScrollEdge minimizeBehavior="never">
-      {tabs.map(({ name, label, sf, md }) =>
-        <NativeTabs.Trigger key={name} name={name} contentStyle={{ backgroundColor: colors.base }}>
-          <NativeTabs.Trigger.Icon sf={sf} md={md} />
-          <NativeTabs.Trigger.Label>{label}</NativeTabs.Trigger.Label>
-        </NativeTabs.Trigger>)}
-    </NativeTabs>
-  </Session>;
+  return <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.base }}>
+    <StatusBar style="light" />
+    <ThemeProvider value={theme}>
+      <Scene>
+        <Session>
+          <Tabs tabBar={props => <TabBar {...props} />}
+            screenOptions={{ headerShown: false, animation: 'shift', sceneStyle: { backgroundColor: 'transparent' } }}>
+            <Tabs.Screen name="index" options={{ title: 'Home' }} />
+            <Tabs.Screen name="training" options={{ title: 'Training' }} />
+            <Tabs.Screen name="plan" options={{ title: 'Plan' }} />
+            <Tabs.Screen name="drills" options={{ title: 'Drills' }} />
+            <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
+          </Tabs>
+        </Session>
+      </Scene>
+    </ThemeProvider>
+  </GestureHandlerRootView>;
 }

@@ -1,8 +1,11 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { Link } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { request } from '../account-api';
-import type { colors as homeColors, styles as homeStyles } from '../App';
+import { colors, type } from './theme';
+import { Button, Notice, Pane, ui } from './ui/controls';
+import Icon from './ui/Icon';
 
 type Insight = { insight?: string; short_reason?: string };
 type OptoResult = Insight & {
@@ -19,11 +22,9 @@ type Props = {
   coach: boolean;
   hasTeam: boolean;
   getCredentials: Parameters<typeof request>[0];
-  styles: typeof homeStyles;
-  colors: typeof homeColors;
 };
 
-export default function OptoPanel({ coach, hasTeam, getCredentials, styles, colors }: Props) {
+export default function OptoPanel({ coach, hasTeam, getCredentials }: Props) {
   const [result, setResult] = useState<OptoResult | null>(null);
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
@@ -62,49 +63,55 @@ export default function OptoPanel({ coach, hasTeam, getCredentials, styles, colo
     }
   }
 
-  return <View style={styles.statusCard}>
-    <Text style={styles.eyebrow}>Opto</Text>
-    <Text accessibilityRole="header" style={styles.featureTitle}>{coach ? 'Team training insights' : 'Training insights'}</Text>
-    <Text style={styles.description}>{coach
-      ? (hasTeam ? 'Based on sessions players share with your team.' : 'Create a team to see insights from shared sessions.')
-      : 'Review patterns in your logged sessions.'}</Text>
+  return <Pane>
+    <View style={ui.row}>
+      <View style={opto.mark}><Icon name="spark" size={20} color={colors.onPrimary} /></View>
+      <View style={{ flex: 1 }}>
+        <Text accessibilityRole="header" style={type.heading}>{coach ? 'Opto on your team' : 'Opto'}</Text>
+        <Text style={type.small}>{coach
+          ? (hasTeam ? 'Based on sessions players share with your team' : 'Create a team to see insights from shared sessions')
+          : 'Patterns in the sessions you log'}</Text>
+      </View>
+    </View>
 
-    {result && <>
-      {result.state !== 'disabled' && <Text style={styles.description}>{result.source === 'model' ? 'Model-assisted' : 'Rules-based'} · {result.confidence === 'medium' ? 'Medium confidence' : 'Limited confidence'}</Text>}
+    {result && <Animated.View entering={FadeIn.duration(260)} style={{ gap: 14 }}>
       {coach ? (result.players?.length
-        ? result.players.map(player => <View key={player.player_sub} style={styles.feature}>
-          <Text style={styles.featureTitle}>{player.name}</Text>
-          <Text style={styles.description}>{player.insight}</Text>
-          <Text style={styles.description}>{player.short_reason}</Text>
+        ? result.players.map(player => <View key={player.player_sub} style={opto.insight}>
+          <Text style={type.strong}>{player.name}</Text>
+          <Text style={[type.body, { color: colors.text }]}>{player.insight}</Text>
+          <Text style={type.small}>{player.short_reason}</Text>
         </View>)
-        : <Text accessibilityLiveRegion="polite" style={styles.description}>No player summaries yet. Only shared sessions from players using Opto appear here.</Text>)
+        : <Text accessibilityLiveRegion="polite" style={type.body}>No player summaries yet. Only shared sessions from players using Opto appear here.</Text>)
         : <>
-          <View style={styles.feature}>
-            <Text accessibilityLiveRegion="polite" style={styles.featureTitle}>{result.insight}</Text>
-            <Text style={styles.description}>{result.short_reason}</Text>
+          <View style={{ gap: 4 }}>
+            <Text accessibilityLiveRegion="polite" style={type.title}>{result.insight}</Text>
+            <Text style={type.body}>{result.short_reason}</Text>
           </View>
-          {result.insights?.slice(1).map(insight => <View key={insight.id} style={styles.feature}>
-            <Text style={styles.featureTitle}>{insight.insight}</Text>
-            <Text style={styles.description}>{insight.short_reason}</Text>
+          {result.insights?.slice(1).map(insight => <View key={insight.id} style={opto.insight}>
+            <Text style={type.strong}>{insight.insight}</Text>
+            <Text style={type.small}>{insight.short_reason}</Text>
           </View>)}
           {result.state === 'disabled'
-            ? <Text style={styles.description}>Turn on Opto in Profile.</Text>
-            : result.suggested_action && <>
-              <Text style={styles.description}>{result.suggested_action.label}</Text>
-              <Link href="/training" asChild><Pressable accessibilityRole="link" style={styles.retry}>
-                <Text style={styles.retryLabel}>Open training log</Text>
-              </Pressable></Link>
-            </>}
+            ? <Button kind="soft" label="Turn on Opto in Profile" onPress={() => router.navigate('/profile')} />
+            : result.suggested_action && <View style={opto.insight}>
+              <Text style={[type.body, { color: colors.text }]}>{result.suggested_action.label}</Text>
+              <Button kind="plain" label="Open training log" onPress={() => router.navigate('/training')} />
+            </View>}
         </>}
-      {result.coverage_note && <Text style={styles.description}>{result.coverage_note}</Text>}
-      {result.guidance && result.state !== 'disabled' && <Text style={styles.description}>{result.guidance}</Text>}
-    </>}
+      {result.state !== 'disabled' && <Text style={type.small}>{[
+        (result.source === 'model' ? 'Model-assisted' : 'Rules-based') + ', ' + (result.confidence === 'medium' ? 'medium confidence.' : 'limited confidence.'),
+        result.coverage_note, result.guidance,
+      ].filter(Boolean).join(' ')}</Text>}
+      {result.state === 'disabled' && result.coverage_note && <Text style={type.small}>{result.coverage_note}</Text>}
+    </Animated.View>}
 
-    {notice ? <Text accessibilityLiveRegion="polite" style={styles.description}>{notice}</Text> : null}
-    {loading && <ActivityIndicator accessibilityLabel="Loading insights" color={colors.primary} />}
-    {canLoad && <Pressable accessibilityRole="button" accessibilityState={{ disabled: loading, busy: loading }}
-      disabled={loading} onPress={load} style={[styles.retry, loading && styles.disabled]}>
-      <Text style={styles.retryLabel}>{loading ? 'Checking training…' : result ? 'Refresh insights' : notice ? 'Try again' : 'Check training'}</Text>
-    </Pressable>}
-  </View>;
+    {notice ? <Notice tone="quiet">{notice}</Notice> : null}
+    {canLoad && <Button kind="soft" icon={result ? 'refresh' : undefined} disabled={loading} onPress={() => void load()}
+      label={loading ? 'Checking training…' : result ? 'Refresh insights' : notice ? 'Try again' : coach ? 'Check team training' : 'Check my training'} />}
+  </Pane>;
 }
+
+const opto = StyleSheet.create({
+  mark: { width: 44, height: 44, borderTopLeftRadius: 18, borderTopRightRadius: 26, borderBottomRightRadius: 20, borderBottomLeftRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
+  insight: { gap: 3, paddingTop: 14, borderTopWidth: 1, borderColor: colors.glassEdge },
+});
