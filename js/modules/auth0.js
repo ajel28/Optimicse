@@ -204,7 +204,14 @@ export async function syncUser() {
     // Roles are enrolled once on the server. Browser metadata is a requested role only.
     const {request}=await import('./api.js');
     let account=await request('/api/account');
-    if(!account.role){account=await request('/api/account',{method:'POST',body:{role:meta?.role==='coach'?'coach':'player'}});}
+    if(!account.role){
+      // They opened the terms or privacy policy from the question below. Let them read it.
+      if(/^#\/(terms|privacy)$/.test(location.hash))return;
+      // Someone new who came straight to sign-in, such as with Google, hasn't said which they are. The role can't be changed later.
+      const {chooseRole}=await import('./ui.js');
+      const role=['player','coach'].includes(meta?.role)?meta.role:await chooseRole();
+      account=await request('/api/account',{method:'POST',body:{role}});
+    }
     setState({user:{...getState().user,role:account.role}});
 
     const { loadAccount, createAccount } = await import("./account.js");

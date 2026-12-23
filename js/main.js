@@ -4,10 +4,10 @@ import { initAuth } from "./modules/auth0.js";
 
 async function main() {
   // A browser-restored tab can retain a previous workspace hash. Start each
-  // document load at Home, preserving query parameters needed by sign-in.
+  // document load at Home, except for pages people link to directly, preserving query parameters needed by sign-in.
   const params=new URLSearchParams(location.search);
   const authCallback=params.has('state')&&(params.has('code')||params.has('error'));
-  const startHash=authCallback?'#/auth':/^#\/auth(?:\?|$)/.test(location.hash)?location.hash:'#/';
+  const startHash=authCallback?'#/auth':/^#\/(?:auth|privacy|terms|settings)(?:\?|$)/.test(location.hash)?location.hash:'#/';
   window.history.replaceState(window.history.state, "", `${location.pathname}${location.search}${startHash}`);
   loadState();
   window.addEventListener("hashchange", route);

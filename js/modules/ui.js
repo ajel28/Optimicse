@@ -1,4 +1,5 @@
 /** Shared, framework-independent presentation primitives. */
+import { MINIMUM_AGE } from './legal.js';
 export const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const paths = {
  close:'<path d="m6 6 12 12M6 18 18 6"/>', eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12"/><circle cx="12" cy="12" r="3"/>'
@@ -16,3 +17,8 @@ export function openDialog({title,content,confirmLabel="",danger=false,onConfirm
  document.body.append(dialog);dialog.showModal();return dialog;
 }
 export function confirmDialog({title="Are you sure?",message,confirmLabel="Confirm",danger=false}={}) {return new Promise(resolve=>{let accepted=false;const d=openDialog({title,content:`<p>${escapeHtml(message)}</p>`,confirmLabel,danger,onConfirm:()=>{accepted=true;}});d.addEventListener('close',()=>resolve(accepted),{once:true});});}
+/** Asks a new account for its role, and asks again if the question is dismissed. */
+export function chooseRole() {
+ return new Promise(resolve=>{const ask=()=>{let role='';openDialog({title:'How will you use OPTIMICSE?',content:`${segmented('new-role',[{value:'player',label:'Player'},{value:'coach',label:'Coach'}],'')}<p>You can’t change this later. By continuing, you confirm that you’re at least ${MINIMUM_AGE} and agree to the <a href="/#/terms" target="_blank" rel="noopener">terms</a> and <a href="/#/privacy" target="_blank" rel="noopener">privacy policy</a>.</p>`,confirmLabel:'Continue',onConfirm:dialog=>{role=dialog.querySelector('[name="new-role"]:checked')?.value;if(!role)throw new Error('Choose player or coach.');}})
+  .addEventListener('close',()=>role?resolve(role):setTimeout(ask),{once:true});};ask();});
+}

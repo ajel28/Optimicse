@@ -1,9 +1,9 @@
 /** Event listeners for the account, team and settings forms, with cleanup when the page changes. */
-import { confirmDialog } from "./ui.js";
+import { confirmDialog, openDialog } from "./ui.js";
 import { request } from "./api.js";
 import { cropPhoto } from "./photoCrop.js";
 import { navigate, route as renderRoute, showToast } from "./router.js";
-import { getState, setState } from "./state.js";
+import { clearAccountData, getState, setState } from "./state.js";
 import { saveAccount } from "./account.js";
 import { debounce, esc } from "./utils.js";
 import { validateField, validateForm, clearFormErrors } from "./validation.js";
@@ -138,6 +138,25 @@ function bindSettingsEvents(cleanupFunctions) {
   };
   form?.addEventListener("change", change);
   cleanupFunctions.push(() => form?.removeEventListener("change", change));
+  const remove = document.querySelector("#delete-account");
+  remove?.addEventListener("click", confirmDeletion);
+  cleanupFunctions.push(() => remove?.removeEventListener("click", confirmDeletion));
+}
+
+function confirmDeletion() {
+  openDialog({
+    title: "Delete your account?",
+    content: `<p>You can’t undo this. Download your sessions from Training first if you want a copy.</p>
+      <div class="form-field"><label class="field-label" for="delete-confirm">Type DELETE to confirm</label><input class="field-input" id="delete-confirm" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10"></div>`,
+    confirmLabel: "Delete my account",
+    danger: true,
+    onConfirm: async (dialog) => {
+      if (dialog.querySelector("#delete-confirm").value.trim().toUpperCase() !== "DELETE") throw new Error("Type DELETE to confirm.");
+      await request("/api/account", { method: "DELETE" });
+      clearAccountData();
+      await auth0Logout();
+    },
+  });
 }
 
 function bindAuthEvents(cleanupFunctions) {

@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Linking, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useAuth0 } from 'react-native-auth0';
-import { authOptions, loadAccount, loadPreferences } from '../account-api';
+import { apiUrl, authOptions, loadAccount, loadPreferences } from '../account-api';
 import AccountPreferences from './AccountPreferences';
 import DeleteAccount from './DeleteAccount';
 import { duration } from './dates';
@@ -66,10 +66,17 @@ function SignedProfile() {
     {data.role ? <AccountPreferences credentials={getCredentials} player={player} saved={again} />
       : <Prompt title="Finish setting up your account" detail="Choose your role and sport on Home.">{goHome}</Prompt>}
     <View>
+      <Button kind="plain" label="Privacy policy" onPress={() => openPage('privacy')} />
+      <Button kind="plain" label="Terms" onPress={() => openPage('terms')} />
       <SignOut />
       <DeleteAccount coach={data.role === 'coach'} team={data.team} />
     </View>
   </>;
+}
+
+/** The website and the API share one address. */
+function openPage(name: string) {
+  Linking.openURL(apiUrl + '/#/' + name).catch(() => Alert.alert('Couldn’t open this page', 'Try again.'));
 }
 
 function SignOut() {
