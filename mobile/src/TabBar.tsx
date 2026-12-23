@@ -42,13 +42,13 @@ export default function TabBar({ state, emitter, navigateToTab, insets }: Bottom
         {state.routes.map((route, index) => {
           const item = labels[route.name];
           const active = index === state.index;
-          const tint = active ? colors.text : colors.faint;
+          const tint = active ? colors.primary : colors.faint;
           return <Touch key={route.key} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityState={{ selected: active }} style={bar.item}
             onPress={() => {
               const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
               if (!active && !event.defaultPrevented) navigateToTab(route.key);
             }}>
-            <Icon name={item.icon} size={21} color={active ? colors.primary : tint} />
+            <Icon name={item.icon} size={21} color={tint} />
             <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[type.label, { fontSize: 11, lineHeight: 14, color: tint }]}>{item.label}</Text>
           </Touch>;
         })}

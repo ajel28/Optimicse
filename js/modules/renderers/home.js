@@ -21,7 +21,7 @@ export function renderHome() {
     <section class="showcase" aria-labelledby="app-title">
       <div class="showcase-intro">
         <h2 id="app-title">The training happens in the app</h2>
-        <p>OptimiCSe for iPhone and Android is still being finished. You can set up your account and team here today, and the app will open with both in place.</p>
+        <p>OPTIMICSE for iPhone and Android is still being finished. You can set up your account and team here today, and the app will open with both in place.</p>
       </div>
       <ol class="phones">
         <li>${phone('home', 'The app’s Home screen, showing time left on a weekly goal and a bar for each day')}<h3>Know what’s left this week</h3><p>Your weekly goal, today’s session and the next one your coach has planned.</p></li>

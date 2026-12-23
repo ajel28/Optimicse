@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, Share, StyleSheet, Text, View } from 'react-native';
 import { memberName, sports, type Member, type Role, type SharedSession, type Team } from './plan-model';
 import { shortDate } from './dates';
-import { colors, type } from './theme';
+import { colors, fonts, type } from './theme';
 import { Button, Choices, Field, IconButton, Pane, ui } from './ui/controls';
 
 export type TeamAction =
@@ -56,7 +56,7 @@ export default function TeamPanel({ role, team, roster, shared, disabled, planDi
         <View style={ui.between}>
           <View style={{ flexShrink: 1 }}><Text style={type.small}>Join code</Text><Text selectable accessibilityLabel={'Join code ' + team.joinCode.split('').join(' ')} style={panel.joinCode}>{team.joinCode}</Text></View>
           <IconButton icon="share" label="Share join code" disabled={disabled} tint={colors.primary} onPress={() => {
-            void Share.share({ message: 'Join ' + team.name + ' in OptimiCSe with code ' + team.joinCode + '.' })
+            void Share.share({ message: 'Join ' + team.name + ' in OPTIMICSE with code ' + team.joinCode + '.' })
               .catch(() => Alert.alert('Couldn’t open sharing', 'Select the join code to copy it.'));
           }} />
         </View>
@@ -91,8 +91,8 @@ export default function TeamPanel({ role, team, roster, shared, disabled, planDi
 }
 
 const panel = StyleSheet.create({
-  code: { fontSize: 24, fontWeight: '700', letterSpacing: 6 },
-  joinCode: { color: colors.text, fontSize: 32, lineHeight: 40, fontWeight: '700', letterSpacing: 5 },
+  code: { fontFamily: fonts.display, fontSize: 22, letterSpacing: 6 },
+  joinCode: { color: colors.text, fontFamily: fonts.display, fontSize: 30, lineHeight: 40, letterSpacing: 4 },
   member: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderTopWidth: 1, borderColor: colors.glassEdge },
   initial: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softStrong },
 });

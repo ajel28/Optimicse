@@ -1,4 +1,4 @@
-# OptimiCSe data and logic map
+# OPTIMICSE data and logic map
 
 Express verifies Auth0 identity and enforces membership and role. Supabase storage is in the private schema. Mobile clients should use the same authorized API. The two physical tables hold JSON records. The items below are logical entities, not separate SQL tables.
 

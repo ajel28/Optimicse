@@ -8,6 +8,6 @@ const ProfileWorkspace = lazy(() => import('../ProfileWorkspace'));
 export default function Profile() {
   return <Section screen="profile" title="Profile">
     {authReady ? <Suspense fallback={<Loading />}><ProfileWorkspace /></Suspense>
-      : <Prompt title="Your profile needs an account" detail="Open the OptimiCSe development build to sign in." />}
+      : <Prompt title="Your profile needs an account" detail="Open the OPTIMICSE development build to sign in." />}
   </Section>;
 }

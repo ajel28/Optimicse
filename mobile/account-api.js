@@ -29,7 +29,7 @@ export async function request(getCredentials, path, { method = 'GET', body, head
     ...(body && { body: JSON.stringify(body) }),
   });
   const payload = await response.json();
-  if (!response.ok) throw new ApiError(response.status, payload.error || 'Could not connect to OptimiCSe.');
+  if (!response.ok) throw new ApiError(response.status, payload.error || 'Could not connect to OPTIMICSE.');
   return { payload, etag: response.headers.get('ETag') };
 }
 

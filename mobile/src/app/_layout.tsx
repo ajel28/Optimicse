@@ -1,4 +1,6 @@
 import { Suspense, lazy, type PropsWithChildren } from 'react';
+import { useFonts } from 'expo-font';
+import { View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Tabs } from 'expo-router/js-tabs';
 import { DarkTheme, ThemeProvider } from 'expo-router/react-navigation';
@@ -7,7 +9,7 @@ import { authClientId, authDomain } from '../../account-api';
 import { authReady } from '../auth-ready';
 import Scene from '../Scene';
 import TabBar from '../TabBar';
-import { colors } from '../theme';
+import { colors, fontFiles } from '../theme';
 
 const SessionProvider = lazy(() => import('../SessionProvider'));
 // Screens are see-through: the scene behind them stays put while tabs change.
@@ -21,6 +23,9 @@ function Session({ children }: PropsWithChildren) {
 }
 
 export default function Layout() {
+  const [loaded, failed] = useFonts(fontFiles);
+  // The files ship with the app, so this is a blink. If one can't be read, the system font stands in.
+  if (!loaded && !failed) return <View style={{ flex: 1, backgroundColor: colors.base }} />;
   return <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.base }}>
     <StatusBar style="light" />
     <ThemeProvider value={theme}>

@@ -141,7 +141,7 @@ function AccountFlow({ welcome }) {
   }
   if (!role) {
     return <View style={{ gap: 22, paddingTop: 90 }}>
-      <Text accessibilityRole="header" style={type.display}>How will you use OptimiCSe?</Text>
+      <Text accessibilityRole="header" style={type.display}>How will you use OPTIMICSE?</Text>
       <Segments options={/** @type {const} */ (['player', 'coach'])} value={selectedRole} onChange={setSelectedRole} disabled={busy}
         labels={{ player: 'I’m a player', coach: 'I’m a coach' }} />
       <Text style={type.body}>{selectedRole === 'player'

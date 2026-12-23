@@ -3,7 +3,7 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import brandMark from './assets/brand-mark.webp';
 import Section from './src/Section';
 import { authReady } from './src/auth-ready';
-import { colors, type } from './src/theme';
+import { colors, fonts, type } from './src/theme';
 import { Loading, Prompt } from './src/ui/controls';
 
 const NativeAccountEntry = lazy(() => import('./AccountEntry'));
@@ -19,21 +19,22 @@ export default function Home() {
   return <Section screen="index">
     <View style={styles.brandRow}>
       <Image source={brandMark} style={styles.mark} accessibilityIgnoresInvertColors />
-      <Text style={type.heading}>OptimiCSe</Text>
+      <Text style={styles.wordmark}>OPTIMICSE</Text>
     </View>
     {authReady
       ? <Suspense fallback={<Loading label="Loading account" />}><NativeAccountEntry welcome={<Welcome />} /></Suspense>
       : <>
         <Welcome />
-        <Prompt title="Sign-in needs the development build" detail="Open the OptimiCSe development build to sign in and see your training." />
+        <Prompt title="Sign-in needs the development build" detail="Open the OPTIMICSE development build to sign in and see your training." />
       </>}
   </Section>;
 }
 
 const styles = StyleSheet.create({
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  mark: { width: 34, height: 34 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  mark: { width: 30, height: 30 },
+  wordmark: { fontFamily: fonts.display, fontSize: 18, lineHeight: 24, letterSpacing: .2, color: colors.text },
   welcome: { flexGrow: 1, minHeight: 440, justifyContent: 'flex-end', gap: 14 },
-  headline: { fontSize: 64, lineHeight: 61, letterSpacing: -3.4 },
+  headline: { fontSize: 48, lineHeight: 50, letterSpacing: -1.4 },
   intro: { color: colors.text, fontSize: 18, lineHeight: 26, maxWidth: 320 },
 });
