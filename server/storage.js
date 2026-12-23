@@ -12,6 +12,8 @@ export function memoryStorage(seed = {}) {
     async put(sub, record) { records.set(sub, clone(record)); },
     async getTeam(id) { return clone(teams.get(id)); },
     async putTeam(team) { teams.set(team.id, clone(team)); },
+    async removeTeam(id) { teams.delete(id); },
+    async purgeDeleted(before) { for (const [sub, record] of records) if (record.deletedAt < before && !record.data) records.delete(sub); },
     async listTeams() { return clone([...teams.values()]); },
     async listRecords() { return clone([...records.values()]); },
     snapshot() { return { ...Object.fromEntries(records), teams:Object.fromEntries(teams) }; },
@@ -52,6 +54,8 @@ export async function createStorage({ databaseUrl = '', databaseSchema = '', dat
       async getTeam(id) { return (await pool.query(`SELECT data FROM ${teamTable} WHERE id=$1`,[id])).rows[0]?.data || null; },
       async putTeam(team) { await pool.query(`INSERT INTO ${teamTable}(id,data) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET data=EXCLUDED.data,updated_at=now()`,[team.id,JSON.stringify(team)]); },
       async listTeams() { return (await pool.query(`SELECT data FROM ${teamTable}`)).rows.map(row=>row.data); },
+      async removeTeam(id) { await pool.query(`DELETE FROM ${teamTable} WHERE id=$1`,[id]); },
+      async purgeDeleted(before) { await pool.query(`DELETE FROM ${userTable} WHERE data->>'deletedAt' < $1 AND data->'data' IS NULL`,[before]); },
       async listRecords() { return (await pool.query(`SELECT data FROM ${userTable}`)).rows.map(row=>row.data); },
       async close() { await pool.end(); },
     };
@@ -75,6 +79,8 @@ export async function createStorage({ databaseUrl = '', databaseSchema = '', dat
   return {...store,kind:'file',
     async put(sub, record) { await store.put(sub,record); await persist(); },
     async putTeam(team) { await store.putTeam(team); await persist(); },
+    async removeTeam(id) { await store.removeTeam(id); await persist(); },
+    async purgeDeleted(before) { await store.purgeDeleted(before); await persist(); },
     async close() { await pending; },
   };
 }

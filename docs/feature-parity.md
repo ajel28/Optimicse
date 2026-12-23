@@ -39,19 +39,19 @@ Status describes the existing Expo implementation. “Done” means the main ope
 | Planner | Set team-wide plan | PlanEditor | Team/week → plan entries | Native day and intensity controls | done |
 | Planner | Assign personal plan | PlanEditor | Member/week → scoped plan entries | Check visibility using two different players | done |
 | Planner | Copy a week forward | PlanEditor | Previous week → destination week | Existing copy-previous action. Test populated destination | done |
-| Planner, no reusable template workflow confirmed | Save and reapply templates | PlanEditor | Proposed template → plan | Needs scope and overwrite rules | not started |
+| Planner | Save and reapply templates | Templates | Whole-team sessions → coach's template list → open draft | Using one replaces whole-team sessions in the draft. Individual sessions and dates stay. Players see nothing until the coach saves | done |
 | Insights / Opto | Show training insights | OptoPanel / WeeklyTrend | Authorized history, consent → guidance | Compare web load with mobile minutes and low-history states | in progress |
 | Development suggestions | Recommend drills | DrillLibrary | Catalog and player progress → matches | Web matching uses rules. Preserve results for identical inputs | not started |
 | Planner, assistant unconfirmed | Assist plan creation | PlanEditor | Proposed plan context → suggestions | Pressure alerts exist. Confirm what an assistant should change | not started |
 | Wellness | Record check-in | CheckIn | Date, ratings and symptoms → check-in | Native form. Compare ranges and privacy | done |
-| Insights | Show personal bests | Home / Insights | Sessions → best metrics | Port calculations and empty state | not started |
+| Insights | Show personal bests | PersonalBests | Sessions in one sport → best metrics | Speed, distance, duration and sprints. Load is left out because it has no unit people know | done |
 | Insights / Planner | Flag training load | OptoPanel / PlanWorkspace | Sessions and plan → warning | Align rules and accessible severity labels | in progress |
 | Wellness, standalone card unconfirmed | Prepare for upcoming session | Home | Proposed readiness inputs → card | Confirm intended contents | not started |
 | Tracker, threaded notes unconfirmed | Exchange notes | Training | Existing session notes. Thread would need authors and permissions | Confirm participants and visibility | not started |
-| Insights, export unconfirmed | Produce progress report | Home / Insights | Date range and authorized metrics → report | Confirm recipients and output format | not started |
+| Insights | Produce progress report | ProgressReport | Own sessions, 4 or 12 weeks → totals | The player shares it as text from the native share sheet. Notes and check-ins are never included | done |
 | Profile / Settings | Choose measurement units | AccountPreferences / ProfileWorkspace | Unit preference → display units | Keep canonical values when switching | in progress |
 | Settings, notification controls unconfirmed | Manage notifications | AccountPreferences | Proposed preferences → OS permission and schedule | Approve timing before prompting | not started |
-| Settings, deletion flow unconfirmed | Delete account | AccountPreferences | Identity → deletion request | Define retention and verify completion across services | not started |
+| Settings | Delete account | DeleteAccount | Identity → login, record and team traces removed | Needs the Auth0 credentials described in README. A deletion time is kept for at least 30 days to block old access tokens. Check on a real account | done |
 | Settings, privacy link unconfirmed | Read privacy terms | AccountPreferences | Published policy URL → view | Supply official policy and disclose wellness/team handling | not started |
 | Settings / Opto | Control insight participation | AccountPreferences | Consent preference → saved preference | Verify opt-out after switching identities | done |
 | Development / nutrition | Track nutrition targets | Nutrition | Targets and nutrition entries → saved values | Native editors. Check calculations against web | in progress |

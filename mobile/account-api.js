@@ -45,6 +45,11 @@ export async function enrollAccount(getCredentials, role) {
   return payload.role;
 }
 
+/** Deletes the login and everything saved with it. @param {Parameters<typeof request>[0]} getCredentials */
+export async function deleteAccount(getCredentials) {
+  await request(getCredentials, '/api/account', { method: 'DELETE' });
+}
+
 /** @param {Parameters<typeof request>[0]} getCredentials */
 export async function loadPreferences(getCredentials) {
   try {

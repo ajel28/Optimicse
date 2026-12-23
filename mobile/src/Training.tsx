@@ -11,6 +11,8 @@ import { shortDate } from './dates';
 import DayAgenda from './DayAgenda';
 import { dayMarks } from './day-marks';
 import LogSession from './LogSession';
+import PersonalBests from './PersonalBests';
+import ProgressReport from './ProgressReport';
 import type { BlockPlan } from './plan-model';
 import { useScene } from './Scene';
 import useLiveUpdates from './useLiveUpdates';
@@ -21,7 +23,7 @@ import Touch from './ui/Touch';
 
 type Member = { sub: string; username?: string; firstName?: string; lastName?: string };
 type Team = { id: string; name: string };
-type Data = {shareNewSession: boolean; role: 'coach' | 'player' | null; sport: string; sessions: TrainingSession[]; team?: Team; roster: Member[]; wellness: Wellness | null; plan: BlockPlan | null};
+type Data = {shareNewSession: boolean; role: 'coach' | 'player' | null; sport: string; goal: number; sessions: TrainingSession[]; team?: Team; roster: Member[]; wellness: Wellness | null; plan: BlockPlan | null};
 
 const goHome = <Button label="Go to Home" onPress={() => router.navigate('/')} />;
 
@@ -60,7 +62,7 @@ function AccountTraining() {
       if (!active) return;
       setStale(false);
       setFilter(current => sessions.some(entry => entry.sport === current) ? current : 'All');
-      setData({role, shareNewSession: !!team && state.defaultVisibility === 'shared' && state.settings?.sharingTeamId === team.id, sport: state.selectedSport, team, plan, roster: state.roster || [],
+      setData({role, shareNewSession: !!team && state.defaultVisibility === 'shared' && state.settings?.sharingTeamId === team.id, sport: state.selectedSport, goal: state.trainingGoalMinutes ?? 0, team, plan, roster: state.roster || [],
         sessions: sessions.slice().sort((a,b) => b.date.localeCompare(a.date)),
         wellness: (state.wellness || []).find((w: Wellness) => w.date === localDate()) || null});
     }
@@ -107,6 +109,10 @@ function AccountTraining() {
       <Text accessibilityRole="header" style={type.heading}>Today’s check-in</Text>
       <View style={train.scores}>{([['Sleep', data.wellness.sleep, 5], ['Energy', data.wellness.energy, 10], ['Readiness', data.wellness.readiness, 10]] as const).map(([label,value,max]) =>
         <View key={label} style={{flex: 1}}><Text style={type.title}>{value}<Text style={type.small}> / {max}</Text></Text><Text style={type.small}>{label}</Text></View>)}</View>
+    </View>}
+    {!coach && data.sessions.length > 0 && <View style={{gap: 12}}>
+      <PersonalBests sessions={data.sessions} sport={filter === 'All' ? data.sport : filter} onDay={setDay} />
+      <ProgressReport sessions={data.sessions} goal={data.goal} />
     </View>}
     <View style={{gap: 12}}>
       <Text accessibilityRole="header" style={type.title}>{coach ? 'Shared by your team' : 'All sessions'}</Text>
