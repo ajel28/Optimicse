@@ -1,19 +1,54 @@
 import { getState } from '../state.js';
-import { icon } from '../ui.js';
-export function renderHome(){
- const user=getState().user;
- const action=user?(user.role==='coach'?'planner':'tracker'):'auth';
- return `<div class="landing flow-landing">
- <section class="athlete-stage" aria-label="Train with intent">
-  <picture class="athlete-image"><source type="image/webp" srcset="assets/opthome-hero-768.webp 768w, assets/opthome-hero.webp 1365w" sizes="(max-width: 1023px) 100vw, 60vw"><img src="assets/opthome-hero.webp" alt="Two soccer teammates in white jerseys with their arms raised under stadium lights" width="1365" height="2048" fetchpriority="high"></picture>
-  <div class="stage-shade"></div>
-  <div class="stage-left"><span class="eyebrow">Your work. Your rhythm.</span><h1>EVERY<br> MOVE<br> <em>MATTERS.</em></h1><p>A little more clarity.<br>A lot more possibility.</p></div>
-  <div class="stage-right"><h2>TRAIN<br> WITH<br> INTENT.</h2><p>Find your rhythm. Understand the work.<br>Make the next session count.</p><a class="stage-action" href="#/${action}"><span>${user?'Open workspace':'Find your rhythm'}</span><span class="arrow-orbit">${icon('arrow')}</span></a></div>
-  <div class="stage-bottom"><a class="stage-note" href="#/tracker"><span class="eyebrow">01 / The everyday athlete</span><strong>Progress starts<br>with showing up.</strong><span>Bring your training into perspective ${icon('arrow')}</span></a><div class="stage-tags" aria-label="Training tools"><span>Training</span><span>Recovery</span><span>Team planning</span><a href="#/about">Meet our team ${icon('arrow')}</a></div></div>
- </section>
- <section class="flow-story container reveal"><div><span class="eyebrow">Less noise. More momentum.</span><h2>Your training.<br>A clearer <em>picture.</em></h2></div><div class="flow-story-copy"><p>You bring the effort. We bring the perspective.</p><p>Connect your sessions, recovery and next focus in one space that moves with you. No wearable required. Just start with the work.</p><a class="text-link" href="#/${action}">${user?'Back to your workspace':'Get started'} ${icon('arrow')}</a></div></section>
- <section class="flow-workflow container" aria-label="Your training rhythm"><a class="flow-step reveal" href="#/tracker"><span>01 / Log</span><h3>Make the<br>work visible.</h3><p>Session notes, distance, minutes and how you felt. A few useful details, a little more context.</p><span class="arrow-orbit">${icon('arrow')}</span></a><a class="flow-step reveal" href="#/development"><span>02 / Develop</span><h3>Find your<br>next focus.</h3><p>Build skills with drills that fit your training. Keep the next step simple.</p><span class="arrow-orbit">${icon('arrow')}</span></a><a class="flow-step reveal" href="#/team"><span>03 / Connect</span><h3>Move better.<br>Together.</h3><p>A shared place for players and coaches. You choose which sessions to share.</p><span class="arrow-orbit">${icon('arrow')}</span></a></section>
- <section class="matchday-journal container" aria-labelledby="journal-title"><header class="journal-intro reveal"><span class="eyebrow">From the field</span><h2 id="journal-title">More than<br><em>the numbers.</em></h2><p>The quiet work. The shared moments.<br>A little perspective on all of it.</p></header><div class="journal-images"><figure class="journal-team reveal"><picture><source type="image/webp" srcset="assets/team-huddle-640.webp 640w, assets/team-huddle.webp 1200w" sizes="(max-width: 640px) 100vw, 52vw"><img src="assets/team-huddle.webp" alt="Soccer teammates gathering together on the pitch before play" width="1200" height="1800" loading="lazy"></picture><figcaption><span>01 / Together</span><p>A shared place for the work.</p></figcaption></figure><figure class="journal-rhythm reveal"><picture><source type="image/webp" srcset="assets/training-rhythm-640.webp 640w, assets/training-rhythm.webp 1200w" sizes="(max-width: 640px) 100vw, 38vw"><img src="assets/training-rhythm.webp" alt="Black-and-white photograph of a number 28 soccer player moving across the field under stadium lights" width="1200" height="1800" loading="lazy"></picture><figcaption><span>02 / Your rhythm</span><p>One session. Your next step.</p></figcaption></figure></div></section>
- <section class="flow-close container reveal"><span class="eyebrow">Start where you are.</span><h2>Make room<br>for <em>what’s next.</em></h2><a class="stage-action" href="#/${action}"><span>${user?'Back to training':'Get started'}</span><span class="arrow-orbit">${icon('arrow')}</span></a><a class="text-link" href="#/about">The people behind OptimiCSe ${icon('arrow')}</a></section>
- </div>`;
+import { photo } from '../router.js';
+
+const phone = (name, alt) => `<img class="phone" src="assets/app-${name}.webp" width="585" height="1264" alt="${alt}" loading="lazy" decoding="async">`;
+
+export function renderHome() {
+  const { user } = getState();
+  const actions = user
+    ? '<a class="button button--primary" href="#/training">See your training</a><a class="button button--soft" href="#/plan">See the plan</a>'
+    : '<a class="button button--primary" href="#/auth?role=player">Create account</a><a class="button button--soft" href="#/auth">Sign in</a>';
+  return `<div class="home">
+    <section class="hero">
+      <div class="hero-photo">${photo('opthome-hero', 1365, 2048, { small: 768, eager: true, sizes: '(max-width: 60rem) 100vw, 64vw', alt: 'Two soccer teammates with their arms raised under stadium lights' })}</div>
+      <div class="hero-copy">
+        <h1>Train with intent.</h1>
+        <p class="lede">Log your work, follow your coach’s plan, and see what to do next.</p>
+        <p class="actions">${actions}</p>
+      </div>
+    </section>
+
+    <section class="showcase" aria-labelledby="app-title">
+      <div class="showcase-intro">
+        <h2 id="app-title">The training happens in the app</h2>
+        <p>OptimiCSe for iPhone and Android is still being finished. You can set up your account and team here today, and the app will open with both in place.</p>
+      </div>
+      <ol class="phones">
+        <li>${phone('home', 'The app’s Home screen, showing time left on a weekly goal and a bar for each day')}<h3>Know what’s left this week</h3><p>Your weekly goal, today’s session and the next one your coach has planned.</p></li>
+        <li>${phone('training', 'The app’s Training screen, showing a month with planned and logged days marked')}<h3>Log it while it’s fresh</h3><p>Save a session in a few taps, check in on sleep and soreness, and look back day by day.</p></li>
+        <li>${phone('plan', 'The app’s Plan screen, showing a four-week block colored by intensity')}<h3>Plan four weeks at once</h3><p>Coaches set light, moderate and hard days for the whole team or one player.</p></li>
+      </ol>
+    </section>
+
+    <section class="split">
+      <figure>${photo('team-huddle', 1200, 1800, { sizes: '(max-width: 60rem) 100vw, 45vw', alt: 'Soccer teammates gathered together on the pitch' })}</figure>
+      <div>
+        <h2>Look back on it here</h2>
+        <dl class="pairs">
+          <div><dt>Players</dt><dd>Read your history, records and weekly totals on a bigger screen, and download everything as a spreadsheet.</dd></div>
+          <div><dt>Coaches</dt><dd>See the full training block and the sessions your players have shared, side by side.</dd></div>
+          <div><dt>Everyone</dt><dd>Manage your profile, your photo and your team.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="statement">
+      <div class="statement-photo" aria-hidden="true">${photo('training-rhythm', 1200, 1800, { sizes: '100vw' })}</div>
+      <div>
+        <h2>You choose what your coach sees</h2>
+        <p>Every session starts out private. Share one and your coach can see it. The rest stay yours.</p>
+        <p class="actions">${user ? '<a class="button button--primary" href="#/team">Go to your team</a>' : '<a class="button button--primary" href="#/auth?role=player">Create account</a>'}</p>
+      </div>
+    </section>
+  </div>`;
 }

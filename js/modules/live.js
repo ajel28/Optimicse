@@ -1,31 +1,86 @@
-/** Authenticated invalidation stream: events contain type only, never athlete payloads. */
+/** Keeps the page current with what the app saves. Events carry a type only, never athlete data. */
 import { apiBase } from './config.js';
-import { getState, setState } from './state.js';
-import { getRoute } from './router.js';
 import { request } from './api.js';
-let stopController=null,reconnectTimer=null,pollTimer=null,currentSub=null,refreshing=false,queued=false;
-const activeDraft=()=>{const form=document.activeElement?.closest('form');return Boolean(form&&[...form.querySelectorAll('input,textarea')].some(input=>input.type!=='date'&&input.type!=='radio'&&input.value!==input.defaultValue));};
-async function refresh(type='team'){
- if(refreshing){queued=true;return;}const user=getState().user;if(!user)return;refreshing=true;
- try{
-  const {refreshCurrentTeam,fetchAssignedPlans,fetchSharedSessions}=await import('./team.js');await refreshCurrentTeam();if(getState().user?.sub!==user.sub)return;
-  if(user.role==='player'){
-   const plans=await fetchAssignedPlans();if(getState().user?.sub!==user.sub)return;setState({teamPlans:plans},{sync:false});
-   if(type==='state'&&!activeDraft()){const remote=await request('/api/state');if(getState().user?.sub===user.sub&&remote?.data?.sessions)setState({sessions:remote.data.sessions,wellness:remote.data.wellness||getState().wellness},{sync:false});}
-   if(getRoute()==='tracker'){const {refreshTrackerDay,refreshTrackerStats,refreshWeeklyStrip}=await import('./renderers/tracker.js');document.querySelectorAll('.cal-cell[data-date]').forEach(cell=>refreshTrackerDay(cell.dataset.date));refreshTrackerStats();refreshWeeklyStrip();}
-  }else if(user.role==='coach'&&getState().team?.id){
-   if(getRoute()==='planner'){
-    const pending=document.getElementById('plan-save-status')?.dataset.pending==='true';
-    if(!pending&&!document.activeElement?.closest('#coach-cal-panel')&&!document.querySelector('dialog[open]')){const {hydrateRosterTiles,planForWeek,activeWeek}=await import('./renderers/planner.js');await hydrateRosterTiles();const {refreshCoachCalPanel}=await import('./renderers/coachCalendar.js');refreshCoachCalPanel(planForWeek(activeWeek()));}
-    else{const sessions=await fetchSharedSessions(getState());setState({sharedSessions:sessions},{sync:false});const {rosterTileHtml}=await import('./renderers/planner.js');const container=document.getElementById('roster-tiles');if(container&&!container.contains(document.activeElement)&&!document.querySelector('dialog[open]')){const shared=new Set(sessions.map(s=>s.playerSub));const members=getState().roster.filter(m=>shared.has(m.sub));container.innerHTML=members.map(m=>rosterTileHtml(m,sessions.filter(s=>s.playerSub===m.sub))).join('')||'<p class="roster-empty">No shared sessions yet.</p>';}}
-   }
-  }
-  if(type==='state')window.dispatchEvent(new CustomEvent('optimicse-training-changed'));
-  if(getRoute()==='team'&&!activeDraft()){const {hydrateTeamPage}=await import('./renderers/team.js');await hydrateTeamPage();}
- }catch(error){const target=document.getElementById('team-status')||document.getElementById('roster-status');if(target)target.textContent=error.status===401?'Sign in again to resume live updates.':'Live updates are reconnecting. Your inputs are safe.';}
- finally{refreshing=false;if(queued){queued=false;setTimeout(()=>refresh(type),250);}}
+import { loadAccount } from './account.js';
+import { getState, setState } from './state.js';
+import { refreshPage } from './router.js';
+import { refreshCurrentTeam, fetchAssignedPlans, fetchSharedSessions, fetchTeamPlan } from './team.js';
+
+let controller = null, reconnect = null, poll = null, currentSub = null, running = null, again = false, optoAt = 0;
+
+/** Opto allows a limited number of reads that the app shares, and its answer changes slowly. */
+async function loadOpto(user) {
+  if (Date.now() - optoAt < 300000 || (user.role === 'coach' && !getState().team)) return;
+  optoAt = Date.now();
+  const zone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+  const path = user.role === 'coach' ? `/api/opto/team?time_zone=${zone}` : `/api/opto?sport=${encodeURIComponent(getState().selectedSport)}&time_zone=${zone}`;
+  const opto = await request(path).catch(() => null);
+  if (getState().user?.sub === user.sub) setState({ opto: opto?.state === 'disabled' ? null : opto });
 }
-async function connect(){if(stopController?.signal.aborted||!getState().user)return;const controller=stopController;try{const {getToken}=await import('./auth0.js');const token=await getToken();if(!token)return;const response=await fetch(`${apiBase()}/api/events`,{headers:{Authorization:`Bearer ${token}`,Accept:'text/event-stream'},signal:controller.signal});if(!response.ok||!response.body)throw Error('Stream unavailable');const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';while(!controller.signal.aborted){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true}).replaceAll('\r\n','\n');let boundary;while((boundary=buffer.indexOf('\n\n'))>=0){const event=buffer.slice(0,boundary);buffer=buffer.slice(boundary+2);const data=event.split('\n').filter(line=>line.startsWith('data:')).map(line=>line.slice(5).trim()).join('\n');if(data){try{const message=JSON.parse(data);if(['state','team','plan'].includes(message.type))refresh(message.type);}catch{/* Ignore heartbeat/unknown stream messages. */}}}}}catch{/* Bounded polling keeps updates available when a proxy buffers SSE. */}finally{if(!controller.signal.aborted)reconnectTimer=setTimeout(connect,5000);}}
-export function startLiveUpdates(){const sub=getState().user?.sub;if(!sub){stopLiveUpdates();return;}if(sub===currentSub)return;stopLiveUpdates();currentSub=sub;stopController=new AbortController();refresh();connect();pollTimer=setInterval(()=>{if(document.visibilityState==='visible')refresh();},15000);}
-export function stopLiveUpdates(){stopController?.abort();stopController=null;currentSub=null;clearTimeout(reconnectTimer);clearInterval(pollTimer);}
-export const refreshLiveData=refresh;
+
+async function load() {
+  const user = getState().user;
+  if (!user?.sub) return;
+  try {
+    await Promise.all([loadAccount(), refreshCurrentTeam()]);
+    const [plans, sharedSessions] = user.role === 'coach'
+      ? await Promise.all([fetchTeamPlan().then(plan => plan ? [plan] : []), fetchSharedSessions(getState())])
+      : [await fetchAssignedPlans(), []];
+    if (getState().user?.sub !== user.sub) return;
+    const { opto, roster } = getState();
+    // Opto is read less often than the roster, so drop anyone who has left since.
+    if (opto?.players) opto.players = opto.players.filter(player => roster.some(member => member.sub === player.player_sub));
+    setState({ teamPlans: plans, sharedSessions, loadStatus: 'ready' });
+    refreshPage();
+    await loadOpto(user);
+  } catch {
+    if (getState().user?.sub === user.sub) setState({ loadStatus: 'error' });
+  }
+  refreshPage();
+}
+
+export function refresh() {
+  if (running) { again = true; return running; }
+  running = load().finally(() => { running = null; if (again) { again = false; refresh(); } });
+  return running;
+}
+
+async function connect() {
+  const { signal } = controller;
+  try {
+    const { getToken } = await import('./auth0.js');
+    const token = await getToken();
+    if (!token) return;
+    const response = await fetch(`${apiBase()}/api/events`, { headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' }, signal });
+    if (!response.ok || !response.body) return;
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const events = (buffer + value).split('\n\n');
+      buffer = events.pop();
+      if (events.some(event => event.startsWith('event: change'))) refresh();
+    }
+  } catch { /* The timed refresh below covers a proxy that buffers or drops the stream. */ }
+  finally { if (!signal.aborted) reconnect = setTimeout(connect, 5000); }
+}
+
+export function startLiveUpdates() {
+  const sub = getState().user?.sub;
+  if (!sub || sub === currentSub) return running;
+  stopLiveUpdates();
+  currentSub = sub;
+  optoAt = 0;
+  controller = new AbortController();
+  poll = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 60000);
+  connect();
+  return refresh();
+}
+
+export function stopLiveUpdates() {
+  controller?.abort();
+  clearTimeout(reconnect);
+  clearInterval(poll);
+  currentSub = null;
+}

@@ -1,9 +1,6 @@
-import { initNavigationMotion } from "./modules/navigationMotion.js";
-import { initSyncFeedback } from "./modules/syncFeedback.js";
 import { loadState } from "./modules/state.js";
 import { route } from "./modules/router.js";
 import { initAuth } from "./modules/auth0.js";
-import { initTheme } from "./modules/theme.js";
 
 async function main() {
   // A browser-restored tab can retain a previous workspace hash. Start each
@@ -13,9 +10,6 @@ async function main() {
   const startHash=authCallback?'#/auth':/^#\/auth(?:\?|$)/.test(location.hash)?location.hash:'#/';
   window.history.replaceState(window.history.state, "", `${location.pathname}${location.search}${startHash}`);
   loadState();
-  initSyncFeedback();
-  initTheme();
-  initNavigationMotion();
   window.addEventListener("hashchange", route);
   // Public content must not wait for Auth0's network/session checks.
   route();

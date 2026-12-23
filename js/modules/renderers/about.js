@@ -1,4 +1,17 @@
 import { layout } from '../router.js';
-import { avatar, icon } from '../ui.js';
-const team=[['Amir Jeffries-El','Founder · Lead data analyst'],['Ryan Arumemi','Senior developer'],['Erik Turdiu','Senior developer'],['Kyle Braithwaite','Lead field tester']];
-export function renderAbout(){return layout('Built around the work.','About OPTIMICSE',`<div class="about-layout"><section class="about-intro"><span class="eyebrow">A clearer training day</span><h2>Useful context.<br>Less noise.</h2><div><p>Training data is most useful when it helps you understand the week. OPTIMICSE brings your session notes, wearable metrics, wellness check-ins and next focus together.</p><p>Players keep control of what they share. Coaches get a practical place to plan and follow the work their team chooses to make visible.</p></div></section><section class="about-principles"><article>${icon('activity')}<h3>Start with the session</h3><p>Record what you actually did. A consistent habit matters more than a perfect log.</p></article><article>${icon('shield')}<h3>Keep sharing deliberate</h3><p>Private training stays private. Share a session when you want your coach in the picture.</p></article><article>${icon('calendar')}<h3>Give the week some shape</h3><p>Make space for skill work, hard days and recovery without losing sight of the plan.</p></article></section><section class="about-team"><span class="eyebrow">The people behind it</span><h2>A small team, close to the field.</h2><div class="about-team-list">${team.map(([name,role])=>`<article>${avatar(name)}<div><h3>${name}</h3><p>${role}</p></div></article>`).join('')}</div></section><section class="panel about-close"><div><h2>Make room for your next session.</h2><p>A little structure goes a long way.</p></div><a class="button button--primary" href="#/auth">Get started ${icon('arrow')}</a></section></div>`);}
+
+const team = [['Amir Jeffries-El', 'Founder and lead data analyst'], ['Ryan Arumemi', 'Senior developer'], ['Erik Turdiu', 'Senior developer'], ['Kyle Braithwaite', 'Lead field tester']];
+
+export function renderAbout() {
+  return layout('Built close to the field', 'OptimiCSe keeps session notes, wearable numbers, check-ins and the coach’s plan in one place, so a week of training is easy to read.', `
+    <section class="band"><h2>The team</h2>
+      <ul class="people">${team.map(([name, role]) => `<li><strong>${name}</strong><span>${role}</span></li>`).join('')}</ul>
+    </section>
+    <section class="band"><h2>What we hold to</h2>
+      <dl class="pairs">
+        <div><dt>Start with the session</dt><dd>Write down what you actually did. A steady habit is worth more than a perfect log.</dd></div>
+        <div><dt>Sharing is a choice</dt><dd>Training is private until a player shares it with their coach.</dd></div>
+        <div><dt>Leave room to recover</dt><dd>Hard days, light days and rest all belong in the plan.</dd></div>
+      </dl>
+    </section>`);
+}

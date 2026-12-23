@@ -123,6 +123,7 @@ export async function logout() {
     },
   });
 
+  (await import("./live.js")).stopLiveUpdates();
   switchUser(null);
 }
 
@@ -204,25 +205,16 @@ export async function syncUser() {
     const {request}=await import('./api.js');
     let account=await request('/api/account');
     if(!account.role){account=await request('/api/account',{method:'POST',body:{role:meta?.role==='coach'?'coach':'player'}});}
-    setState({user:{...getState().user,role:account.role}},{sync:false});
+    setState({user:{...getState().user,role:account.role}});
 
-    // Reconcile with the sync server: remote data wins if present,
-    // otherwise push local state up so other devices can pull it.
-    const { fetchRemoteState, pushCurrentState, enableAccountSync } = await import("./sync.js");
-    const remote = await fetchRemoteState();
-    enableAccountSync(newUser.sub);
-    if (remote) {
-      setState({ ...getState(), ...remote },{sync:false});
-    } else {
-      pushCurrentState();
-    }
-
-    try {const {refreshCurrentTeam}=await import('./team.js');await refreshCurrentTeam();}catch{/* Team errors render on the Team page without discarding personal data. */}
-
-    // Clear consumed metadata
-    if (meta) {
-      try { localStorage.removeItem("optimicse-user-meta"); } catch (_) {}
-    }
+    const { loadAccount, createAccount } = await import("./account.js");
+    try {
+      if (!await loadAccount()) await createAccount(meta || {});
+      // Keep the sign-up details until the account has them.
+      if (meta) localStorage.removeItem("optimicse-user-meta");
+    } catch { /* The live refresh below retries and reports a failed load. */ }
+    const { startLiveUpdates } = await import("./live.js");
+    await startLiveUpdates();
   } else {
     if (state.user) {
       switchUser(null);

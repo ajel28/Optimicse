@@ -1,6 +1,6 @@
 # OPTIMICSE
 
-A sports training workspace for players and coaches: session history, wearable metrics, wellness, development resources, nutrition, teams, dated training plans, and Opto insights. Vanilla JavaScript on the client; Express with Auth0 and JSON/PostgreSQL storage on the server.
+Sports training for players and coaches. The mobile app in `mobile/` is where people log sessions, check in, plan and track drills. The website is its companion: it introduces the app, handles accounts and teams, and shows training and plans to read. Vanilla JavaScript on the client; Express with Auth0 and JSON/PostgreSQL storage on the server.
 
 ## Run locally
 
@@ -12,7 +12,7 @@ cp .env.example .env
 npm start
 ```
 
-Open http://localhost:3000. The component catalogue is http://localhost:3000/#/styleguide. Installation/startup prepare the locally bundled official Auth0 SDK and content-versioned public offline allowlist. Public sources/assets are served explicitly; repository internals are not public.
+Open http://localhost:3000.  Installation/startup prepare the locally bundled official Auth0 SDK and content-versioned public offline allowlist. Public sources/assets are served explicitly; repository internals are not public.
 
 Set `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, and `AUTH0_AUDIENCE` in `.env`. The default audience is `https://optimicse.com/api`; create a matching **Custom API** in your Auth0 tenant. Signature, issuer, audience and expiry are verified. Public client configuration is returned by `/api/config`; secrets and database credentials never are. Account role enrollment happens once on the server. A coach role does not grant access to other coaches' teams.
 
@@ -22,18 +22,27 @@ Local JSON storage defaults to `server/data.json` and retains the original recor
 
 ## Product behavior
 
-- Player tracker: sport chips, compact grouped metric entry, personal weekly-minute target, live calendar/history/stat updates, daily wellness, CSV export, and an explicit private/shared session choice.
-- Profile: first-initial/image avatar, staged crop preview, feet/inches or centimeters, weight conversion, team-code validation, and an unsaved-changes save bar.
-- Development: focus/level filters, custom focus choices, completion history and publisher-linked FIFA/NHS/Jr. NBA resources; videos load on demand. Old mismatched placeholder video links were removed. Historical completion IDs remain stored. Source-linked collections do not pretend to have an invented playback duration.
-- Nutrition: daily macro targets and meal entries remain available and now sync with the account.
-- Coach: team ID/code copying, membership management with confirmation, compact shared-only player tiles and detail drawers, anchored four-week plans, per-player/team-wide scope, keyboard quick-add/move/intensity controls, drag/drop, and copy-previous-week.
+What the website does:
+
+| Page | Reading | Changing |
+|---|---|---|
+| Training (player) | Weekly goal, this month, eight weeks, personal bests, latest check-in, Opto, nutrition, full history | Spreadsheet download |
+| Training (coach) | Each player's shared minutes and recent load, Opto for the team, shared sessions | |
+| Plan | The four-week block, with a player's own items for players and everyone's for coaches | |
+| Drills | The library with source links, and which drills are saved or completed | |
+| Team | Players and the join code | Create, join or leave a team, replace the code, remove a player |
+| Profile, Settings | | Name, photo, measurements, sport, appearance, Opto on or off |
+
+Logging, check-ins, the weekly goal, planning, drill progress and nutrition entries belong to the app. Old addresses (`#/tracker`, `#/insights`, `#/opto`, `#/planner`, `#/development`) open the page that replaced them.
+
+- The website and the app share one account record. The website saves only the fields a form changed, on top of the server's current copy, so it can't overwrite a session the app has just saved.
 - Players receive only team-wide or their own assigned plan items. Private sessions are excluded from coach responses. Shared sessions are bound to the intended team and do not transfer automatically to a new coach.
-- Authenticated event streams carry invalidation types only; clients refetch authorized data. Visible-page fallback polling runs every 15 seconds. Background updates preserve active drafts/focus. Optimistic state versions prevent silent cross-device overwrites; conflicts offer review/merge and retain local backups.
-- Settings retain dark/light appearance and enable/disable Opto. Disabled players are excluded from team Opto after the preference syncs.
+- Authenticated event streams carry invalidation types only; the page refetches authorized data and redraws if something changed. A refresh every minute covers a dropped stream. Open forms are never redrawn.
+- Dark by default, to match the app. Light is a choice in Settings.
 
 ## Opto
 
-Opto has a dedicated `#/opto` dashboard and floating widget. It returns structured, explainable observations about **logged training**, not diagnoses, injury probabilities, or a clinically validated readiness score. The ring compares logged minutes with the player's own time target. It can prefill a draft duration; it never submits a session automatically.
+Opto appears on the Training page and in the app. It returns structured, explainable observations about **logged training**, not diagnoses, injury probabilities, or a clinically validated readiness score.
 
 Until you provide a curated dataset and approve an evaluated model, Opto uses a clearly labeled rules fallback with low confidence. It needs at least six sessions across 28 days, flags suspicious entries, and abstains when the trained model is uncertain or outside its tested range. Coach insights use only opted-in, team-shared logs; this is necessarily an incomplete view.
 
@@ -69,7 +78,7 @@ For signed-in UI QA without real account changes:
 node tests/preview.mjs
 ```
 
-Open http://localhost:4173/?qaRole=player#/tracker or http://localhost:4173/?qaRole=coach#/planner. This separate localhost-only process uses disposable in-memory records and visibly labels itself QA preview. It is not imported or served by production and has no real account signup.
+Open http://localhost:4173/?qaRole=player#/training or http://localhost:4173/?qaRole=coach#/plan. This separate localhost-only process uses disposable in-memory records and visibly labels itself QA preview. It is not imported or served by production and has no real account signup.
 
 ## Deployment and native readiness
 
@@ -77,7 +86,7 @@ Open http://localhost:4173/?qaRole=player#/tracker or http://localhost:4173/?qaR
 
 Use one app process with the current in-memory rate limits/event subscriptions and read/modify/write serialization. Multiple replicas require shared rate limiting/pubsub and database locking first. JSON files on ephemeral hosting are not durable; use PostgreSQL for deployed accounts. Set `TRUST_PROXY_HOPS` only to the known number of trusted proxies, and `ALLOWED_ORIGINS` only to explicitly permitted native origins.
 
-The PWA caches an explicit content-versioned public shell. It never caches authenticated requests, API responses, auth callbacks or query-bearing navigation. Offline account data remains in per-account localStorage; signing in and remote sync require a connection. Nunito has a system fallback when offline. An optimized, locally generated sports image is labeled as such; it does not depict real user activity.
+The PWA caches an explicit content-versioned public shell. It never caches authenticated requests, API responses, auth callbacks or query-bearing navigation. Offline account data remains in per-account localStorage; signing in and remote sync require a connection. An optimized, locally generated sports image is labeled as such; it does not depict real user activity.
 
 `npm run build:www` regenerates the Capacitor bundle with current CSS/JS/assets/manifest. Set `OPTIMICSE_API_URL` when building for a different backend. Native camera/push/platform packages and an actual iOS/Android build remain separate setup; no native-store release is claimed.
 

@@ -1,9 +1,7 @@
 import { cmToFtIn } from '../height.js';
-import { getState, setState, SPORTS } from "../state.js";
-import { icon } from "../ui.js";
+import { getState, SPORTS } from "../state.js";
 import { esc } from "../utils.js";
-import { layout } from "../router.js";
-import { isOnTeam, teamDisplayName, validateJoinCode } from "../team.js";
+import { layout, signInPrompt } from "../router.js";
 
 function getInitial(name, email) {
   const n = name || email?.split("@")[0] || "";
@@ -24,7 +22,7 @@ export function renderHeightInputs(draft = null) {
   }
 
   const { ft, inch } = cmToFtIn(heightCm);
-  return `<div class="segmented-input">
+  return `<div class="height-pair">
     <div class="field-unit-wrap">
       <label class="sr-only" for="pf-height-ft">Height in feet</label><input class="field-input" id="pf-height-ft" name="heightFt" type="number" inputmode="numeric" data-validate="number,positive" min="2" max="8" step="1" placeholder="5" value="${esc(ft)}">
       <span class="field-unit">ft</span>
@@ -43,193 +41,44 @@ function profileField(name, label, type, value, extra = "") {
   </div>`;
 }
 
-export function profileTeamSectionHtml() {
-  const state = getState();
-  const user = state.user;
-  if (!user) return "";
-
-  const onTeam = isOnTeam(state);
-  const team = state.team;
-
-  if (user.role === "coach") {
-    if (onTeam) {
-      const memberCount = (state.roster || []).length;
-      return `
-        <section class="panel profile-team-section">
-          <div class="profile-team-head">
-            <div>
-              <span class="eyebrow">Team</span>
-              <h2>${esc(teamDisplayName(team))}</h2>
-            </div>
-            <span class="badge">${memberCount} member${memberCount === 1 ? "" : "s"}</span>
-          </div>
-          <p class="profile-team-hint">Manage your roster and join code from the team dashboard.</p>
-          <a class="button button--ghost" href="#/team">Open team dashboard <span>&rarr;</span></a>
-        </section>`;
-    }
-    return `
-      <section class="panel profile-team-section">
-        <span class="eyebrow">Team</span>
-        <h2>No team yet</h2>
-        <p class="profile-team-hint">Create a team and share its join code with your players.</p>
-        <a class="button button--ghost" href="#/team">Create a team <span>&rarr;</span></a>
-      </section>`;
-  }
-
-  if (onTeam) {
-    return `
-      <section class="panel profile-team-section">
-        <div class="profile-team-head">
-          <div>
-            <span class="eyebrow">Team</span>
-            <h2>${esc(teamDisplayName(team))}</h2>
-          </div>
-          <span class="badge">Joined</span>
-        </div>
-
-        <p class="profile-team-hint">Your shared sessions appear on your coach's planning calendar.</p>
-        <button class="button button--danger" id="profile-leave-team" type="button">Leave team</button>
-        <div class="form-message" id="profile-team-message" role="status"></div>
-      </section>`;
-  }
-
-  return `
-    <section class="panel profile-team-section">
-      <span class="eyebrow">Team</span>
-      <h2>Join a team</h2>
-      <p class="profile-team-hint">Enter the 6-character code from your coach to link your sessions to the team.</p>
-      <form id="profile-join-form" class="profile-join-form" novalidate>
-        <div class="form-field">
-          <label class="field-label" for="profile-join-code">Join code</label>
-          <input class="join-code-input" id="profile-join-code" name="code" inputmode="text" maxlength="6" autocomplete="off" spellcheck="false" placeholder="ABC123" data-validate="required,joincode" required>
-          <span class="field-hint" id="profile-code-status" role="status"></span>
-        </div>
-        <button class="button button--primary" id="profile-join-btn" type="submit">Join team <span>&rarr;</span></button>
-      </form>
-      <div class="form-message" id="profile-team-message" role="status"></div>
-    </section>`;
-}
+const choice = (name, value, label, checked) => `<label><input type="radio" name="${name}" value="${value}" ${checked ? "checked" : ""}><span>${label}</span></label>`;
 
 export function renderProfile() {
   const state = getState();
-  const user = state.user;
+  const { user } = state;
+  if (!user) return layout("Profile", "", signInPrompt("Sign in to see your profile", "Your name, photo and measurements are saved to your account."));
   const p = state.profile || {};
-
-  if (!user) {
-    return layout("Profile", "Account", `<div class="guard">
-      <span class="eyebrow">Account required</span>
-      <h2>Log in to view your profile.</h2>
-      <p><a class="button button--primary" href="#/auth">Log in &rarr;</a></p>
-    </div>`);
-  }
-
-  const isCoach = user.role === "coach";
-  const initial = getInitial(p.firstName || user.name, user.email);
-  const photoSrc = p.photo || "";
-
-  return layout(
-    "Profile",
-    "Account",
-    `<div class="profile-page">
-      <div class="profile-card panel">
-        <div class="profile-photo-section">
-          <div class="profile-photo-wrap">
-            <div class="profile-photo" id="profile-photo-preview">
-              ${photoSrc
-                ? `<img src="${esc(photoSrc)}" alt="Profile photo">`
-                : `<span class="profile-initial">${esc(initial)}</span>`
-              }
-            </div>
-            <button type="button" class="profile-photo-overlay" id="photo-overlay" aria-label="Choose a new profile photo">${icon('upload')}<span>Change photo</span></button>
-            <input type="file" id="photo-input" accept="image/jpeg,image/png,image/webp" hidden>
-          </div>
-          ${photoSrc ? `<button class="button button--ghost profile-remove-photo" id="remove-photo" type="button">Remove photo</button>` : ""}
-          <div class="form-message" id="photo-message" role="status"></div>
-        </div>
-
-        <form id="profile-form" class="profile-form" novalidate>
-          <div class="profile-section">
-            <span class="eyebrow">The basics</span>
-            <div class="profile-grid">
-              <div class="form-field">
-                <label class="field-label" for="pf-username">Username</label>
-                <div class="username-input">
-                  <span class="username-at">@</span>
-                  <input class="field-input" id="pf-username" name="username" placeholder="striker07" autocomplete="off" spellcheck="false" maxlength="20" value="${esc(user.username || p.username || "")}" data-validate="required,username" required>
-                </div>
-                <span class="field-hint" id="pf-username-status" role="status">How the team addresses you</span>
-              </div>
-              ${profileField("firstName", "First name", "text", p.firstName, 'autocomplete="given-name"')}
-              ${profileField("lastName", "Last name", "text", p.lastName, 'autocomplete="family-name"')}
-              ${profileField("dob", "Date of birth", "date", p.dob)}
-              <div class="form-field">
-                <label class="field-label" for="pf-sport">Sport</label>
-                <select class="field-input" id="pf-sport" name="sport">
-                  ${SPORTS.map(
-                    (s) => `<option ${s === (p.sport || state.selectedSport) ? "selected" : ""}>${esc(s)}</option>`
-                  ).join("")}
-                </select>
-              </div>
-              ${!isCoach ? profileField("position", "Position", "text", p.position, 'placeholder="Forward, Midfielder..."') : ""}
-            </div>
-          </div>
-
-          <div class="profile-section">
-            <span class="eyebrow">${isCoach ? "Coaching info" : "Body & sport"}</span>
-            <div class="profile-grid">
-              ${isCoach
-                ? `${profileField("organization", "Team / Organization", "text", p.organization, 'placeholder="FC Barcelona"')}
-                   ${profileField("sportsCoached", "Sports coached", "text", p.sportsCoached, 'placeholder="Soccer, Track"')}`
-                : `<div class="form-field">
-                     <label class="field-label">Height</label>
-                     <div class="height-inputs" id="pf-height-inputs">
-                       ${renderHeightInputs()}
-                     </div>
-                   </div>
-                   <div class="form-field">
-                     <label class="field-label">Height unit</label>
-                     <div class="unit-toggle" id="pf-height-unit-toggle">
-                       <label class="unit-option"><input type="radio" name="heightUnit" value="cm" ${(p.heightUnit || "ft") === "cm" ? "checked" : ""}><span>cm</span></label>
-                       <label class="unit-option"><input type="radio" name="heightUnit" value="ft" ${(p.heightUnit || "ft") === "ft" ? "checked" : ""}><span>ft / in</span></label>
-                     </div>
-                   </div>
-                   ${profileField("weight", "Weight", "number", p.weight, 'placeholder="70" min="20" max="700" step="0.1" data-validate="number,positive"')}
-                   <div class="form-field">
-                     <label class="field-label">Weight unit</label>
-                     <div class="unit-toggle" id="pf-weight-unit-toggle">
-                       <label class="unit-option"><input type="radio" name="weightUnit" value="kg" ${(p.weightUnit || "kg") === "kg" ? "checked" : ""}><span>kg</span></label>
-                       <label class="unit-option"><input type="radio" name="weightUnit" value="lb" ${p.weightUnit === "lb" ? "checked" : ""}><span>lb</span></label>
-                     </div>
-                   </div>
-                   <div class="form-field">
-                     <label class="field-label" for="pf-dominant">Dominant side</label>
-                     <select class="field-input" id="pf-dominant" name="dominant">
-                       <option value="">--</option>
-                       <option value="right" ${p.dominant === "right" ? "selected" : ""}>Right</option>
-                       <option value="left" ${p.dominant === "left" ? "selected" : ""}>Left</option>
-                       <option value="ambidextrous" ${p.dominant === "ambidextrous" ? "selected" : ""}>Ambidextrous</option>
-                     </select>
-                   </div>`}
-            </div>
-          </div>
-
-          <div class="profile-section">
-            <span class="eyebrow">Your story</span>
-            <div class="form-field">
-              <label class="field-label" for="pf-bio">A little about you</label>
-              <textarea class="field-input field-textarea" id="pf-bio" name="bio" rows="3" maxlength="280" placeholder="A short bio about yourself...">${esc(p.bio || "")}</textarea>
-              <span class="field-hint">${(p.bio || "").length}/280</span>
-            </div>
-          </div>
-
-          <div class="profile-actions" id="profile-save-bar" hidden>
-            <button class="button button--primary" type="submit">Save changes ${icon("check")}</button>
-            <span class="profile-dirty-label">Unsaved changes</span>
-            <div class="form-message" id="profile-message" role="status"></div>
-          </div>
-        </form>
+  const coach = user.role === "coach";
+  const heightUnit = p.heightUnit || "ft", weightUnit = p.weightUnit || "kg";
+  const sport = p.sport || state.selectedSport;
+  return layout("Profile", coach ? "" : "Your team can see your name, username, photo and position. The rest is only for you.", `<form id="profile-form" class="form form--wide" novalidate>
+    <section class="band"><h2>You</h2><div>
+      <div class="profile-photo-section">
+        <div class="profile-photo" id="profile-photo-preview">${p.photo ? `<img src="${esc(p.photo)}" alt="Profile photo">` : `<span>${esc(getInitial(p.firstName || user.name, user.email))}</span>`}</div>
+        <div class="actions"><button type="button" class="button button--soft button--sm" id="photo-overlay">Choose a photo</button>${p.photo ? '<button class="button button--plain button--sm" id="remove-photo" type="button">Remove photo</button>' : ""}</div>
+        <input type="file" id="photo-input" accept="image/jpeg,image/png,image/webp" hidden>
+        <p class="form-message" id="photo-message" role="status"></p>
       </div>
-      ${profileTeamSectionHtml()}
-    </div>`
-  );
+      <div class="fields">
+        ${profileField("firstName", "First name", "text", p.firstName, 'maxlength="100" autocomplete="given-name"')}
+        ${profileField("lastName", "Last name", "text", p.lastName, 'maxlength="100" autocomplete="family-name"')}
+        <div class="form-field"><label class="field-label" for="pf-username">Username</label><input class="field-input" id="pf-username" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="20" value="${esc(p.username || user.username || "")}" data-validate="username"><span class="field-hint" id="pf-username-status" role="status"></span></div>
+        ${profileField("dob", "Date of birth", "date", p.dob)}
+        <div class="form-field form-field--full"><label class="field-label" for="pf-bio">Bio</label><textarea class="field-input" id="pf-bio" name="bio" rows="3" maxlength="280">${esc(p.bio || "")}</textarea><span class="field-hint">${(p.bio || "").length}/280</span></div>
+      </div>
+    </div></section>
+    <section class="band"><h2>${coach ? "Coaching" : "Sport and body"}</h2><div class="fields">
+      <div class="form-field"><label class="field-label" for="pf-sport">Main sport</label><select class="field-input" id="pf-sport" name="sport">${SPORTS.map((name) => `<option ${name === sport ? "selected" : ""}>${name}</option>`).join("")}</select></div>
+      ${coach ? `
+        ${profileField("organization", "Club or school", "text", p.organization, 'maxlength="100"')}
+        ${profileField("sportsCoached", "Sports you coach", "text", p.sportsCoached, 'maxlength="100"')}` : `
+        ${profileField("position", "Position", "text", p.position, 'maxlength="100"')}
+        <div class="form-field"><span class="field-label">Height</span><div id="pf-height-inputs">${renderHeightInputs()}</div>
+          <div class="segmented segmented--sm" id="pf-height-unit-toggle" role="group" aria-label="Height unit">${choice("heightUnit", "cm", "cm", heightUnit === "cm")}${choice("heightUnit", "ft", "ft and in", heightUnit === "ft")}</div></div>
+        <div class="form-field"><label class="field-label" for="pf-weight">Weight</label><input class="field-input" id="pf-weight" name="weight" type="number" inputmode="decimal" min="20" max="700" step="0.1" value="${esc(p.weight || "")}" data-validate="number,positive">
+          <div class="segmented segmented--sm" id="pf-weight-unit-toggle" role="group" aria-label="Weight unit">${choice("weightUnit", "kg", "kg", weightUnit === "kg")}${choice("weightUnit", "lb", "lb", weightUnit === "lb")}</div></div>
+        <div class="form-field"><label class="field-label" for="pf-dominant">Dominant side</label><select class="field-input" id="pf-dominant" name="dominant"><option value="">Not set</option>${["right", "left", "ambidextrous"].map((side) => `<option value="${side}" ${p.dominant === side ? "selected" : ""}>${side === "ambidextrous" ? "Both" : side[0].toUpperCase() + side.slice(1)}</option>`).join("")}</select></div>`}
+    </div></section>
+    <div class="save-bar" id="profile-save-bar" hidden><button class="button button--primary" type="submit">Save changes</button><p class="form-message" id="profile-message" role="status"></p></div>
+  </form>`);
 }
