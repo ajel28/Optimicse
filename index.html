@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="description" content="OPTIMICSE sports performance workspace for players and coaches.">
-  <meta name="theme-color" content="#101010">
-  <meta property="og:title" content="OPTIMICSE | Sports performance">
-  <meta property="og:description" content="Track sessions, plan training, and develop with one focused sports performance workspace.">
+  <meta name="description" content="Log your training, follow your coach’s plan, and look back on every week with OptimiCSe.">
+  <meta name="theme-color" content="#0c0912">
+  <meta property="og:title" content="OptimiCSe | Train with intent">
+  <meta property="og:description" content="Log your training, follow your coach’s plan, and look back on every week.">
   <meta property="og:type" content="website">
-  <title>OPTIMICSE | Sports performance</title>
+  <title>OptimiCSe | Train with intent</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -16,20 +16,15 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="app-shell">
-    <a class="skip-link" href="#/" id="skip-link">Skip to content</a>
-    <button class="nav-reveal" id="nav-reveal" type="button" aria-controls="workspace-header" aria-label="Show navigation">Navigation</button>
-    <header class="topbar" id="workspace-header">
-      <a class="brand" href="#/" aria-label="OPTIMICSE home"><img class="brand-img" src="assets/optimicse-logo.webp" alt="OptimiCSe" width="320" height="320"><span class="brand-label">OPTIMICSE</span></a>
-      <nav class="main-nav" id="main-nav" aria-label="Main navigation"></nav>
-      <button class="icon-button theme-toggle" id="theme-toggle" type="button" aria-label="Switch theme" aria-pressed="true"></button>
-      <button class="icon-button menu-button" id="menu-button" type="button" aria-label="Open navigation" aria-controls="main-nav" aria-expanded="false"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-    </header>
-    <aside class="sync-status" id="sync-status" role="status" hidden></aside>
-    <main id="app" tabindex="-1" aria-label="Main content"></main>
-    <nav class="bottom-nav" id="bottom-nav" aria-label="Workspace navigation"></nav>
-    <footer class="footer"><div class="container"><span>OPTIMICSE / 001</span><span>Train with intent.</span><span>Beta</span><a class="footer-link" href="#/about">Our team</a></div></footer>
-  </div>
+  <a class="skip-link" href="#/" id="skip-link">Skip to content</a>
+  <header class="topbar">
+    <a class="brand" href="#/"><img src="assets/optimicse-logo.webp" alt="" width="320" height="320">OptimiCSe</a>
+    <nav class="main-nav" id="main-nav" aria-label="Main" popover></nav>
+    <div class="account" id="account"></div>
+    <button class="icon-button menu-button" type="button" popovertarget="main-nav" aria-label="Menu"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+  </header>
+  <main id="app" tabindex="-1"></main>
+  <footer class="footer"><span>OptimiCSe beta</span><a href="#/about">About</a><a href="#/drills">Drills</a><a href="#/settings">Settings</a></footer>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script type="module" src="js/main.js"></script>
 </body>

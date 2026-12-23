@@ -1,13 +1,5 @@
 @import "./css/variables.css";
 @import "./css/base.css";
-@import "./css/components.css";
-@import "./css/ui.css";
-@import "./css/shell.css";
-@import "./css/player.css";
-@import "./css/coach.css";
-@import "./css/insights.css";
-@import "./css/about.css";
-
-@import "./css/opto.css";
-
-@import "./css/overhaul.css";
+@import "./css/controls.css";
+@import "./css/home.css";
+@import "./css/pages.css";
