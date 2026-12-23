@@ -1,15 +1,26 @@
 import { isDeepStrictEqual } from 'node:util';
 import express from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { HttpError, object, text, validateState, validatePlan, validateTemplates } from './schemas.js';
 
 const WEBROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const DEFAULT_SITE_URL='https://optimicse.onrender.com';
 const CODE_CHARS='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const asyncRoute=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 const memberOf=(team,sub)=>team?.coachSub===sub||(team?.roster||[]).some(member=>member.sub===sub);
 const monday=value=>{const d=new Date(value||Date.now());d.setUTCHours(12,0,0,0);d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.toISOString().slice(0,10);};
+
+// SITE_URL is the public address, as an origin: https://example.com
+export function parseSiteUrl(value) {
+  if(!value?.trim())return '';
+  let url;
+  try{url=new URL(value.trim());}catch{/* reported below */}
+  if(url?.protocol!=='https:'||url.href!==`${url.origin}/`)throw new Error('SITE_URL must be an https address with no path, such as https://optimicse.com.');
+  return url.origin;
+}
 
 export function createApp({storage,verifyToken,config={},opto=null,rateLimits={},prepareIdentityRemoval=null}) {
   const app=express();
@@ -320,10 +331,22 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
   // dependency trees remain inaccessible even if someone guesses a filename.
   for(const dir of ['assets','css','js'])app.use(`/${dir}`,express.static(path.join(WEBROOT,dir),{dotfiles:'deny',index:false,fallthrough:false}));
   const publicFiles=new Set(['index.html','styles.css','login.html','manifest.webmanifest','sw.js']);
+  const siteUrl=config.siteUrl||'';
+  // Link previews need absolute addresses, so index.html names the default one.
+  const homePage=siteUrl?fs.readFileSync(path.join(WEBROOT,'index.html'),'utf8').replaceAll(DEFAULT_SITE_URL,siteUrl):null;
+  const sendHome=res=>homePage?res.set('Cache-Control','public, max-age=0').type('html').send(homePage):res.sendFile(path.join(WEBROOT,'index.html'));
+  // Once the site has its own domain, pages opened at the hosting address move there. The API stays
+  // available at both, a sign-in that is already returning (it carries `state`) finishes where it
+  // started, and background fetches such as the service worker's are left alone. Temporary (302), so
+  // clearing SITE_URL undoes it.
+  const movesToSite=req=>siteUrl&&/\.onrender\.com$/i.test(req.headers.host||'')&&!('state' in req.query)&&['navigate',undefined].includes(req.headers['sec-fetch-mode']);
   app.get('*',(req,res)=>{
     const file=req.path.slice(1);
+    const isPage=!path.extname(req.path)||['index.html','login.html'].includes(file);
+    if(isPage&&movesToSite(req))return res.vary('Sec-Fetch-Mode').redirect(302,siteUrl+req.originalUrl);
+    if(file==='index.html')return sendHome(res);
     if(publicFiles.has(file))return res.sendFile(path.join(WEBROOT,file));
-    if(req.path==='/'||(!path.extname(req.path)&&!/^\/(?:server|backend|data|models|private|tests|scripts|docs|node_modules|www|\.git|\.env)(?:\/|$)/.test(req.path)))return res.sendFile(path.join(WEBROOT,'index.html'));
+    if(req.path==='/'||(!path.extname(req.path)&&!/^\/(?:server|backend|data|models|private|tests|scripts|docs|node_modules|www|\.git|\.env)(?:\/|$)/.test(req.path)))return sendHome(res);
     res.status(404).send('Not found');
   });
   app.use((error,req,res,next)=>{

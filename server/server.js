@@ -2,7 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTokenVerifier } from './auth.js';
 import { createIdentityRemoval } from './identity.js';
-import { createApp } from './app.js';
+import { createApp, parseSiteUrl } from './app.js';
 import { createStorage } from './storage.js';
 import { loadApprovedModel } from './opto/model.js';
 import { optoRoutes } from './opto/routes.js';
@@ -20,6 +20,7 @@ if(!prepareIdentityRemoval)console.warn('Account deletion is off: set AUTH0_MANA
 const app=createApp({storage,verifyToken,prepareIdentityRemoval,opto:optoRoutes(model),config:{
   auth0:{domain,clientId:process.env.AUTH0_CLIENT_ID||'5LJ4kV7yH3ah3XtnZ3stcnUgzdXboSGt',audience},
   allowedOrigins:(process.env.ALLOWED_ORIGINS||'').split(',').map(value=>value.trim()).filter(Boolean),
+  siteUrl:parseSiteUrl(process.env.SITE_URL),
   trustProxy:Number(process.env.TRUST_PROXY_HOPS)||false,
 }});
 const server=app.listen(Number(process.env.PORT)||3000,process.env.HOST||'127.0.0.1',()=>console.log(`OPTIMICSE running on port ${Number(process.env.PORT)||3000} (${storage.kind} storage)`));
