@@ -27,6 +27,9 @@ async function load() {
       ? await Promise.all([fetchTeamPlan().then(plan => plan ? [plan] : []), fetchSharedSessions(getState())])
       : [await fetchAssignedPlans(), []];
     if (getState().user?.sub !== user.sub) return;
+    const { opto, roster } = getState();
+    // Opto is read less often than the roster, so drop anyone who has left since.
+    if (opto?.players) opto.players = opto.players.filter(player => roster.some(member => member.sub === player.player_sub));
     setState({ teamPlans: plans, sharedSessions, loadStatus: 'ready' });
     refreshPage();
     await loadOpto(user);

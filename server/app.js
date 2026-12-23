@@ -3,7 +3,7 @@ import express from 'express';
 import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { HttpError, object, text, validateState, validatePlan } from './schemas.js';
+import { HttpError, object, text, validateState, validatePlan, validateTemplates } from './schemas.js';
 
 const WEBROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const CODE_CHARS='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -11,7 +11,7 @@ const asyncRoute=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(nex
 const memberOf=(team,sub)=>team?.coachSub===sub||(team?.roster||[]).some(member=>member.sub===sub);
 const monday=value=>{const d=new Date(value||Date.now());d.setUTCHours(12,0,0,0);d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.toISOString().slice(0,10);};
 
-export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}}) {
+export function createApp({storage,verifyToken,config={},opto=null,rateLimits={},prepareIdentityRemoval=null}) {
   const app=express();
   app.disable('x-powered-by');
   if(config.trustProxy) app.set('trust proxy',config.trustProxy);
@@ -44,6 +44,13 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
   });
   let queue=Promise.resolve();
   const serialized=fn=>{const result=queue.then(fn);queue=result.catch(()=>{});return result;};
+  // An access token outlives the account it was issued for. A deleted account's old tokens must not
+  // write its data back, including writes that were already waiting in this queue.
+  async function assertActive(req) {
+    const deletedAt=(await storage.get(req.sub))?.deletedAt;
+    if(deletedAt&&!((req.identity.iat||0)*1000>Date.parse(deletedAt)))throw new HttpError(401,'This account was deleted. Sign in again to start a new one.');
+  }
+  const change=(req,fn)=>serialized(async()=>{await assertActive(req);return fn();});
   const currentTeam=async sub=>(await storage.listTeams()).find(team=>memberOf(team,sub))||null;
   const ownedTeam=async sub=>(await storage.listTeams()).find(team=>team.coachSub===sub)||null;
   async function roleFor(req) {
@@ -100,7 +107,7 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
   app.get('/api/health',(req,res)=>res.json({ok:true,storage:storage.kind}));
   app.get('/api/config',(req,res)=>res.json({auth0:config.auth0||{},features:{opto:Boolean(opto)}}));
   app.get('/api/account',auth,asyncRoute(async(req,res)=>res.json({role:await roleFor(req)})));
-  app.post('/api/account',auth,asyncRoute(async(req,res)=>serialized(async()=>{
+  app.post('/api/account',auth,asyncRoute(async(req,res)=>change(req,async()=>{
     const role=req.body?.role;
     if(!['player','coach'].includes(role))throw new HttpError(400,'Choose player or coach.');
     const old=await storage.get(req.sub);
@@ -109,6 +116,46 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
     await storage.put(req.sub,{...(old||{}),role:existing||role,updatedAt:old?.updatedAt||new Date().toISOString(),data:old?.data||{}});
     res.json({role:existing||role});
   })));
+
+  app.delete('/api/account',auth,asyncRoute(async(req,res)=>{
+    limit(`delete-account:${req.sub}`,rateLimits.deleteAccount??5,600000);
+    // Without access to the sign-in service we could only delete half the account, so delete nothing.
+    if(!prepareIdentityRemoval)throw new HttpError(503,'Account deletion isn’t available right now. Nothing was deleted.');
+    let removeIdentity;
+    try{removeIdentity=await prepareIdentityRemoval();}
+    catch(error){console.error('Account deletion could not start:',error.message);throw new HttpError(503,'Account deletion isn’t available right now. Nothing was deleted. Try again later.');}
+    await serialized(()=>deleteAccountData(req.sub));
+    for(const response of listeners.get(req.sub)||[])response.end();
+    try{await removeIdentity(req.sub);}
+    catch(error){console.error('Sign-in deletion failed:',error.message);throw new HttpError(502,'Your training data was deleted, but your sign-in wasn’t. Try again to finish.');}
+    res.json({ok:true});
+  }));
+  /** Safe to repeat: a retry after a failure finds less to remove. */
+  async function deleteAccountData(sub) {
+    for(const team of await storage.listTeams()) {
+      if(team.coachSub===sub){await storage.removeTeam(team.id);notifyTeam(team);continue;}
+      // A coach's own record can hold copies of plans written for this player.
+      const coach=await storage.get(team.coachSub);
+      if(JSON.stringify(coach?.data?.plans||[]).includes(JSON.stringify(sub))) {
+        for(const plan of coach.data.plans)for(const [week,items] of Object.entries(plan.sessions||{}))plan.sessions[week]=items.filter(item=>item.playerSub!==sub);
+        await storage.put(team.coachSub,coach);
+      }
+      const roster=(team.roster||[]).filter(member=>member.sub!==sub);
+      const departed=(team.departedSessions||[]).filter(session=>session.playerSub!==sub);
+      let changed=roster.length!==(team.roster||[]).length||departed.length!==(team.departedSessions||[]).length;
+      for(const [week,items] of Object.entries(team.plan?.sessions||{})) {
+        const kept=items.filter(item=>item.playerSub!==sub);
+        if(kept.length!==items.length){team.plan.sessions[week]=kept;changed=true;}
+      }
+      if(!changed)continue;
+      team.roster=roster;
+      if(team.departedSessions)team.departedSessions=departed;
+      await storage.putTeam(team);notifyTeam(team);
+    }
+    // Only the deletion time stays, for as long as an old access token could still be used.
+    await storage.put(sub,{deletedAt:new Date().toISOString()});
+    await storage.purgeDeleted(new Date(Date.now()-30*86400000).toISOString());
+  }
 
   app.get('/api/username/:username',asyncRoute(async(req,res)=>{
     limit(`username:${req.ip}`,60,60000);
@@ -131,10 +178,10 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
     res.set('ETag',`"${record.updatedAt}"`);
     res.json({...record,data:{...record.data,team:safeTeam(team,req.sub),roster:team?.roster||[],sharedSessions:[]}});
   }));
-  app.put('/api/state',auth,asyncRoute(async(req,res)=>serialized(async()=>{
+  app.put('/api/state',auth,asyncRoute(async(req,res)=>change(req,async()=>{
     const old=await storage.get(req.sub);
     const version=req.headers['if-match'];
-    if(version&&old?.updatedAt&&version!==`"${old.updatedAt}"`)throw new HttpError(409,'Your saved data changed on another device. Refresh before saving.');
+    if(version&&(old?.updatedAt||old?.deletedAt)&&version!==`"${old.updatedAt}"`)throw new HttpError(409,'Your saved data changed on another device. Refresh before saving.');
     const body=object(req.body,'Saved state');
     const data=validateState(body,old?.data||{});
     const membership=await currentTeam(req.sub);
@@ -156,6 +203,10 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
       }
       data.drills = progress;
     }
+    if(body.templates!==undefined) {
+      if(role!=='coach')throw new HttpError(403,'Only coaches can save training templates.');
+      data.templates=validateTemplates(body.templates);
+    }
     if(body.plans?.length) {
       if(role!=='coach')throw new HttpError(403,'Only coaches can save training plans.');
       if(!Array.isArray(body.plans)||body.plans.length>100)throw new HttpError(400,'Invalid plans.');
@@ -171,7 +222,7 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
       data.profile.username=username;
     }
     const updatedAt=new Date(Math.max(Date.now(),Date.parse(old?.updatedAt||0)+1||0)).toISOString();
-    await storage.put(req.sub,{role:role||old?.role||null,ownerSub:req.sub,updatedAt,data});
+    await storage.put(req.sub,{role:role||old?.role||null,ownerSub:req.sub,updatedAt,...(old?.deletedAt&&{deletedAt:old.deletedAt}),data});
     notify(req.sub,'state');
     const member = membership?.roster?.find(entry => entry.sub === req.sub);
     if (member) {
@@ -199,7 +250,7 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
     limit(`lookup:${req.sub}`,30,60000);const team=await findCode(req.query.code);
     res.json({team:{id:team.id,name:team.name,sport:team.sport,hasCode:true}});
   }));
-  app.post('/api/teams',auth,requireRole('coach'),asyncRoute(async(req,res)=>serialized(async()=>{
+  app.post('/api/teams',auth,requireRole('coach'),asyncRoute(async(req,res)=>change(req,async()=>{
     object(req.body);if(await currentTeam(req.sub))throw new HttpError(409,'Your account already has a team.');
     const name=text(req.body.name,80,'Team name').trim();if(!name)throw new HttpError(400,'Enter a team name.');
     const sport=text(req.body.sport||'Soccer',40,'Sport');
@@ -207,14 +258,14 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
     const now=new Date().toISOString();const team={id:`team_${randomUUID()}`,name,sport,accentColor,joinCode:await newCode(),coachSub:req.sub,createdAt:now,updatedAt:now,roster:[]};
     await storage.putTeam(team);notify(req.sub,'team');res.json({team:safeTeam(team,req.sub)});
   })));
-  app.post('/api/teams/join',auth,requireRole('player'),asyncRoute(async(req,res)=>serialized(async()=>{
+  app.post('/api/teams/join',auth,requireRole('player'),asyncRoute(async(req,res)=>change(req,async()=>{
     if(await currentTeam(req.sub))throw new HttpError(409,'Leave your current team before joining another.');
     const team=await findCode(req.body?.code);const record=await storage.get(req.sub);const p=record?.data?.profile||{};
     // Use the authenticated player's stored profile rather than a caller-supplied identity.
     team.roster=[...(team.roster||[]),{sub:req.sub,username:p.username||'',firstName:p.firstName||'',lastName:p.lastName||'',photo:p.photo||'',position:p.position||'',joinedAt:new Date().toISOString()}];
     team.updatedAt=new Date().toISOString();await storage.putTeam(team);notifyTeam(team);res.json({team:safeTeam(team,req.sub),roster:team.roster});
   })));
-  app.post('/api/teams/leave',auth,requireRole('player'),asyncRoute(async(req,res)=>serialized(async()=>{
+  app.post('/api/teams/leave',auth,requireRole('player'),asyncRoute(async(req,res)=>change(req,async()=>{
     const team=await teamFor(req,String(req.body?.teamId||''));
     const member = team.roster.find(m => m.sub === req.sub);
     const playerName = [member.firstName, member.lastName].filter(Boolean).join(' ') || member.username || 'Former player';
@@ -224,14 +275,14 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
     if(team.plan)for(const items of Object.values(team.plan.sessions||{}))for(let i=items.length-1;i>=0;i--)if(items[i].playerSub===req.sub)items.splice(i,1);
     await storage.putTeam(team);notifyTeam(team);notify(req.sub,'team');res.json({ok:true});
   })));
-  app.delete('/api/teams/:teamId/players/:playerSub',auth,requireRole('coach'),asyncRoute(async(req,res)=>serialized(async()=>{
+  app.delete('/api/teams/:teamId/players/:playerSub',auth,requireRole('coach'),asyncRoute(async(req,res)=>change(req,async()=>{
     const team=await teamFor(req,req.params.teamId,true);const sub=req.params.playerSub;
     if(sub===req.sub)throw new HttpError(400,'You cannot remove the team coach.');
     team.roster=(team.roster||[]).filter(member=>member.sub!==sub);
     if(team.plan)for(const items of Object.values(team.plan.sessions||{}))for(let i=items.length-1;i>=0;i--)if(items[i].playerSub===sub)items.splice(i,1);
     await storage.putTeam(team);notifyTeam(team);notify(sub,'team');res.json({ok:true,roster:team.roster});
   })));
-  app.put('/api/teams/:teamId/code',auth,requireRole('coach'),asyncRoute(async(req,res)=>serialized(async()=>{
+  app.put('/api/teams/:teamId/code',auth,requireRole('coach'),asyncRoute(async(req,res)=>change(req,async()=>{
     const team=await teamFor(req,req.params.teamId,true);team.joinCode=await newCode();team.updatedAt=new Date().toISOString();await storage.putTeam(team);notifyTeam(team);res.json({ok:true,joinCode:team.joinCode});
   })));
   app.get('/api/teams/:teamId/sessions',auth,requireRole('coach'),asyncRoute(async(req,res)=>{
@@ -240,7 +291,7 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
     res.json({sessions: mergeSessionHistory(team.departedSessions || [], sessions)});
   }));
   app.get('/api/teams/:teamId/plan',auth,requireRole('coach'),asyncRoute(async(req,res)=>{const team=await teamFor(req,req.params.teamId,true);res.json({plan:team.plan||null});}));
-  app.put('/api/teams/:teamId/plan',auth,requireRole('coach'),asyncRoute(async(req,res)=>serialized(async()=>{
+  app.put('/api/teams/:teamId/plan',auth,requireRole('coach'),asyncRoute(async(req,res)=>change(req,async()=>{
     const team=await teamFor(req,req.params.teamId,true);team.plan=validatePlan(req.body?.plan,team);team.updatedAt=new Date().toISOString();await storage.putTeam(team);notifyTeam(team,'plan');res.json({plan:team.plan});
   })));
   app.get('/api/plans',auth,requireRole('player'),asyncRoute(async(req,res)=>{

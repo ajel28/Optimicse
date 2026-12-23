@@ -1,15 +1,13 @@
 import { lazy, Suspense } from 'react';
-import { ActivityIndicator, Text, TurboModuleRegistry } from 'react-native';
-import { authAudience, authClientId, authDomain } from '../../account-api';
-import { colors, styles } from '../../App';
+import { authReady } from '../auth-ready';
 import Section from '../Section';
+import { Loading, Prompt } from '../ui/controls';
 
 const PlanWorkspace = lazy(() => import('../PlanWorkspace'));
 
 export default function Plan() {
-  return <Section title="Weekly plan">
-    {TurboModuleRegistry.get('A0Auth0') && authDomain && authClientId && authAudience
-      ? <Suspense fallback={<ActivityIndicator color={colors.primary} />}><PlanWorkspace /></Suspense>
-      : <Text style={styles.description}>Open the configured development build to view your team plan.</Text>}
+  return <Section screen="plan" title="Plan">
+    {authReady ? <Suspense fallback={<Loading />}><PlanWorkspace /></Suspense>
+      : <Prompt title="Your plan needs an account" detail="Open the OptimiCSe development build to sign in." />}
   </Section>;
 }

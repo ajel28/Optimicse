@@ -1,6 +1,6 @@
 /** Reads and writes the signed-in account. The app writes to the same record, so every save starts from the server's copy. */
 import { request } from './api.js';
-import { getState, setState } from './state.js';
+import { clearAccountData, getState, setState } from './state.js';
 
 async function fetchAccount() {
   try {
@@ -17,6 +17,8 @@ const same = sub => getState().user?.sub === sub;
 export async function loadAccount() {
   const sub = getState().user?.sub;
   const account = await fetchAccount();
+  // Someone who deleted their account in the app shouldn't still see it here, or have it saved back.
+  if (!account && same(sub)) clearAccountData();
   if (account && same(sub)) {
     // Team membership comes from the team endpoints.
     const { team, roster, sharedSessions, plans, ...own } = account.data;
@@ -42,19 +44,17 @@ export async function saveAccount(change) {
   }
 }
 
-/** Gives a new account its first saved record, with the name chosen at sign-up and anything only this browser holds. */
+/** Gives a new account its first saved record, with the name chosen at sign-up. */
 export async function createAccount({ name = '', username = '' } = {}) {
-  const { profile, sessions, wellness, drills, meals, selectedSport } = getState();
   const [firstName = '', ...rest] = name.trim().split(/\s+/);
-  const first = profile || { firstName, lastName: rest.join(' '), username };
-  const body = { profile: first, sessions, wellness, drills, meals, selectedSport };
+  const profile = { firstName, lastName: rest.join(' '), username };
   try {
-    await request('/api/state', { method: 'PUT', body });
+    await request('/api/state', { method: 'PUT', body: { profile } });
   } catch (error) {
     // Someone may have taken the username since the form was checked. It can be chosen again in Profile.
     if (error.status !== 409) throw error;
-    first.username = '';
-    await request('/api/state', { method: 'PUT', body });
+    profile.username = '';
+    await request('/api/state', { method: 'PUT', body: { profile } });
   }
-  setState({ profile: first });
+  setState({ profile });
 }

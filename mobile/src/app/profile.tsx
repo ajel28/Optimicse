@@ -1,15 +1,13 @@
 import { lazy, Suspense } from 'react';
-import { ActivityIndicator, Text, TurboModuleRegistry } from 'react-native';
-import { authAudience, authClientId, authDomain } from '../../account-api';
-import { colors, styles } from '../../App';
+import { authReady } from '../auth-ready';
 import Section from '../Section';
+import { Loading, Prompt } from '../ui/controls';
 
 const ProfileWorkspace = lazy(() => import('../ProfileWorkspace'));
 
 export default function Profile() {
-  return <Section title="Profile">
-    {TurboModuleRegistry.get('A0Auth0') && authDomain && authClientId && authAudience
-      ? <Suspense fallback={<ActivityIndicator color={colors.primary} />}><ProfileWorkspace /></Suspense>
-      : <Text style={styles.description}>Open the configured development build to view your profile.</Text>}
+  return <Section screen="profile" title="Profile">
+    {authReady ? <Suspense fallback={<Loading />}><ProfileWorkspace /></Suspense>
+      : <Prompt title="Your profile needs an account" detail="Open the OptimiCSe development build to sign in." />}
   </Section>;
 }

@@ -73,4 +73,9 @@ export function switchUser(user) {
   write('optimicse_global', { user });
 }
 
+/** Forgets this browser’s copy of the account’s data, for an account the server no longer has. */
+export function clearAccountData() {
+  setState(Object.fromEntries(Object.entries(FIELDS).map(([field, [, clean]]) => [field, clean(null)])));
+}
+
 export { SPORTS };

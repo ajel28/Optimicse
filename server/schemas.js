@@ -53,6 +53,20 @@ export function validatePlan(raw,team) {
   return plan;
 }
 
+/** Reusable four-week blocks. They hold team-wide sessions only, never one player's plan. */
+export function validateTemplates(raw) {
+  if(!Array.isArray(raw)||raw.length>20) throw new HttpError(400,'Keep up to 20 templates. Delete one to save another.');
+  const templates=raw.map(item=>{
+    object(item,'Template');
+    const name=text(item.name,100,'Template name').trim();
+    if(!name) throw new HttpError(400,'Give the template a name.');
+    const {sessions}=validatePlan({title:name,startDate:'2026-01-05',sessions:item.sessions},{id:'template',roster:[]});
+    return {id:text(item.id,100,'Template ID'),name,sessions};
+  });
+  if(new Set(templates.map(item=>item.id)).size!==templates.length) throw new HttpError(400,'Template IDs must be unique.');
+  return templates;
+}
+
 export function validateState(body,previous={}) {
   object(body,'Saved state');
   const out={...previous};

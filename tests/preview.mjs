@@ -38,5 +38,5 @@ preview.get('/qa-auth.js',(req,res)=>res.type('application/javascript').send(`
  export async function loginWithRedirect(){throw new Error('Real sign-in is disabled in disposable QA preview.');}
  export async function signupWithCredentials(){throw new Error('Real account creation is disabled in QA preview.');}
  `));
-preview.use(createApp({storage,verifyToken:async token=>identities[token]||null,opto:optoRoutes(),config:{auth0:{domain:'qa.invalid',clientId:'qa-only',audience:'qa-only'}}}));
+preview.use(createApp({storage,verifyToken:async token=>identities[token]||null,prepareIdentityRemoval:async()=>async()=>{},opto:optoRoutes(),config:{auth0:{domain:'qa.invalid',clientId:'qa-only',audience:'qa-only'}}}));
 preview.listen(4173,'127.0.0.1',()=>console.log('Disposable QA preview: http://localhost:4173/?qaRole=player#/training (or ?qaRole=coach#/plan)'));

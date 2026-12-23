@@ -1,12 +1,13 @@
 import { lazy, Suspense } from 'react';
-import { ActivityIndicator, Text, TurboModuleRegistry } from 'react-native';
-import { authClientId, authDomain } from '../../account-api';
+import { authReady } from '../auth-ready';
 import Section from '../Section';
-import { colors, styles } from '../../App';
+import { Loading, Prompt } from '../ui/controls';
 
-const Library = lazy(() => import('../DrillLibrary'));
+const DrillLibrary = lazy(() => import('../DrillLibrary'));
+
 export default function Drills() {
-  return TurboModuleRegistry.get('A0Auth0') && authClientId && authDomain
-    ? <Suspense fallback={<ActivityIndicator color={colors.primary} />}><Library /></Suspense>
-    : <Section title="Development lab"><Text style={styles.description}>Open the development build to use your saved library.</Text></Section>;
+  return <Section screen="drills" title="Drills">
+    {authReady ? <Suspense fallback={<Loading />}><DrillLibrary /></Suspense>
+      : <Prompt title="Your drill library needs an account" detail="Open the OptimiCSe development build to sign in." />}
+  </Section>;
 }
