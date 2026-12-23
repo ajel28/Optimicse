@@ -4,6 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useAuth0 } from 'react-native-auth0';
 import { authOptions, loadAccount, loadPreferences } from '../account-api';
 import AccountPreferences from './AccountPreferences';
+import DeleteAccount from './DeleteAccount';
 import { duration } from './dates';
 import { colors, type } from './theme';
 import { Button, Loading, Notice, Prompt, ui } from './ui/controls';
@@ -64,7 +65,10 @@ function SignedProfile() {
     </View>)}</View>}
     {data.role ? <AccountPreferences credentials={getCredentials} player={player} saved={again} />
       : <Prompt title="Finish setting up your account" detail="Choose your role and sport on Home.">{goHome}</Prompt>}
-    <SignOut />
+    <View>
+      <SignOut />
+      <DeleteAccount coach={data.role === 'coach'} team={data.team} />
+    </View>
   </>;
 }
 

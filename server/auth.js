@@ -8,7 +8,7 @@ export function createTokenVerifier({domain,audience,keySet}) {
       const {payload}=await jwtVerify(token,keys,{issuer:`https://${domain}/`,audience,algorithms:['RS256']});
       if(typeof payload.sub!=='string'||!payload.sub||!Number.isFinite(payload.exp))return null;
       if(payload.iat&&payload.iat>Date.now()/1000+60)return null;
-      return {sub:payload.sub,exp:payload.exp,role:payload['https://optimicse.com/role']};
+      return {sub:payload.sub,exp:payload.exp,iat:payload.iat,role:payload['https://optimicse.com/role']};
     } catch { return null; }
   };
 }

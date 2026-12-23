@@ -39,7 +39,4 @@ export function dayTitle(key: string, today: string) {
 export function shortDate(key: string) {
   return fromKey(key).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 }
-export function duration(minutes: number) {
-  if (minutes < 60) return minutes + ' min';
-  return Math.floor(minutes / 60) + ' h' + (minutes % 60 ? ' ' + minutes % 60 + ' min' : '');
-}
+export { duration } from './format.js';

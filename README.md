@@ -91,3 +91,13 @@ The PWA caches an explicit content-versioned public shell. It never caches authe
 - [Phase 1](docs/phase-1.md), [Phase 2](docs/phase-2.md), [Phase 3](docs/phase-3.md), [Phase 4](docs/phase-4.md), [backend boundaries](docs/phase-4-backend.md), [Phase 5](docs/phase-5.md), [Phase 6](docs/phase-6.md), [Phase 7](docs/phase-7.md), and [final QA](docs/phase-8.md) document file changes, verification and limitations.
 
 No public deployment, real-account provider login, deployed PostgreSQL migration, native build, or medically predictive model validation is implied by local tests. Final verification evidence is recorded in the QA report.
+
+## Account deletion
+
+`DELETE /api/account` removes the signed-in person's Auth0 login, saved record and everything about them in any team. Deleting a coach also deletes their team. It refuses to start until the server can delete Auth0 logins, so nobody ends up half deleted:
+
+1. In Auth0, create a **Machine to Machine** application and authorize it for the **Auth0 Management API** with only `delete:users`.
+2. Set `AUTH0_MANAGEMENT_CLIENT_ID` and `AUTH0_MANAGEMENT_CLIENT_SECRET` on the server. Never put them in the mobile app.
+3. Delete a throwaway account from the app and check that it is gone from Auth0.
+
+The server keeps only the account ID and deletion time, for at least 30 days, so an access token issued before the deletion can't write the data back. Database backups are separate and follow the hosting provider's retention.

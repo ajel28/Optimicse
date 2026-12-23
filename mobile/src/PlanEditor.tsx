@@ -6,6 +6,8 @@ import { addDays, fromKey, mondayOf, shortDate } from './dates';
 import { colors, intensityColor, radius, type } from './theme';
 import { Button, Choices, Field, IconButton, Notice, Segments, ui } from './ui/controls';
 import Touch from './ui/Touch';
+import { applyTemplate } from '../plan-templates';
+import Templates from './Templates';
 import {
   dateFor, days, formatDate, intensities, isMonday, memberName, newPlan, planItems, weeks,
   type BlockPlan, type Day, type Intensity, type Member, type SharedSession, type Week,
@@ -165,6 +167,8 @@ export function CoachPlanEditor({ focus, onFocus, initialPlan, roster, shared, d
       </> : <Button kind="soft" icon="plus" label="Add session" disabled={disabled} onPress={() => setIntensity('moderate')} />}
       {week > 1 && !moving && <Button kind="plain" label={`Copy week ${week - 1} into week ${week}`} disabled={disabled} onPress={copyWeek} />}
     </Animated.View>
+
+    <Templates plan={draft} disabled={disabled} onUse={template => { edit(applyTemplate(draft, template)); setMoving(null); }} />
 
     <View style={{ gap: 18 }}>
       <Field label="Block name" editable={!disabled} value={draft.title} maxLength={100} onChangeText={title => edit({ ...draft, title })} />
