@@ -105,7 +105,7 @@ export function createApp({storage,verifyToken,config={},opto=null,rateLimits={}
     return team;
   }
   app.get('/api/health',(req,res)=>res.json({ok:true,storage:storage.kind}));
-  app.get('/api/config',(req,res)=>res.json({auth0:config.auth0||{},features:{opto:Boolean(opto)}}));
+  app.get('/api/config',(req,res)=>res.json({auth0:config.auth0||{},features:{opto:Boolean(opto),accountDeletion:Boolean(prepareIdentityRemoval)}}));
   app.get('/api/account',auth,asyncRoute(async(req,res)=>res.json({role:await roleFor(req)})));
   app.post('/api/account',auth,asyncRoute(async(req,res)=>change(req,async()=>{
     const role=req.body?.role;

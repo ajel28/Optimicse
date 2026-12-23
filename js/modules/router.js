@@ -8,6 +8,7 @@ import { renderDrills } from './renderers/drills.js';
 import { renderTeam } from './renderers/team.js';
 import { renderProfile } from './renderers/profile.js';
 import { renderSettings } from './renderers/settings.js';
+import { renderPrivacy, renderTerms } from './renderers/legal.js';
 import { avatar } from './ui.js';
 import { applyTheme } from './theme.js';
 import { bindEvents } from './events.js';
@@ -18,7 +19,7 @@ const nav = document.querySelector('#main-nav');
 const account = document.querySelector('#account');
 const toast = document.querySelector('#toast');
 
-const routes = { home: renderHome, about: renderAbout, auth: renderAuth, training: renderTraining, plan: renderPlan, drills: renderDrills, team: renderTeam, profile: renderProfile, settings: renderSettings };
+const routes = { home: renderHome, about: renderAbout, auth: renderAuth, training: renderTraining, plan: renderPlan, drills: renderDrills, team: renderTeam, profile: renderProfile, settings: renderSettings, privacy: renderPrivacy, terms: renderTerms };
 /** Addresses from before the site became a companion to the app. */
 const moved = { tracker: 'training', insights: 'training', opto: 'training', planner: 'plan', development: 'drills' };
 /** Pages that redraw themselves when the app saves something new. */
