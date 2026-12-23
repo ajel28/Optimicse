@@ -1,4 +1,4 @@
-# OptimiCSe mobile setup on Mac
+# OPTIMICSE mobile setup on Mac
 
 The Expo project lives in `mobile/`. Keep the current web app and promo deployment running at their existing addresses.
 
@@ -55,7 +55,7 @@ See [Supabase database connections](https://supabase.com/docs/guides/database/co
 
    Rebuild with the same command whenever a native library is added. The current design uses Reanimated, Gesture Handler and Expo Haptics, so a development app built before them has to be rebuilt once.
 
-   If changing the Auth0 domain or native callback scheme after a native project was generated, rerun `npx expo prebuild --platform ios`, then rebuild. For later JavaScript-only edits, use `npx expo start --dev-client --localhost` and select the local server in the OptimiCSe development app. Expo Go can preview the home screen while the native development app runs Auth0.
+   If changing the Auth0 domain or native callback scheme after a native project was generated, rerun `npx expo prebuild --platform ios`, then rebuild. For later JavaScript-only edits, use `npx expo start --dev-client --localhost` and select the local server in the OPTIMICSE development app. Expo Go can preview the home screen while the native development app runs Auth0.
 4. Configure the development Express instance with the Supabase connection and private schema as described above. Run it on port 3001 and verify `/api/health` returns `postgres`. Keep production data and connection details out of the mobile development server.
 5. In the simulator, use two separate development identities. Sign in as a coach, pick a sport and minutes, and create a test team. Sign out, then sign in as a player and enter the coach’s join code. Confirm both accounts reopen to their own home and that the player sees the team name without the coach’s join code. Use test identities and fictional training data.
 

@@ -86,7 +86,7 @@
         if (!response.ok) throw new Error("Submission failed");
         form.reset();
         if (status) status.textContent = isWaitlist
-          ? "You’re on the list. We’ll email you when OptimiCSe is available."
+          ? "You’re on the list. We’ll email you when OPTIMICSE is available."
           : "Your request was received.";
       } catch {
         if (status) status.textContent = "Submission failed. Please try again.";

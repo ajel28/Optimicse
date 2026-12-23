@@ -1,4 +1,4 @@
-# OptimiCSe web-to-iPhone inventory for approval
+# OPTIMICSE web-to-iPhone inventory for approval
 
 Status describes the existing Expo implementation. “Done” means the main operation is implemented. “Verified” requires the full acceptance checklist below. Where the web source is unclear, the row identifies the requested capability without implying it exists.
 

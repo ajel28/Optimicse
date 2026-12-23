@@ -1,4 +1,4 @@
-# OptimiCSe promotional site
+# OPTIMICSE promotional site
 
 The site lives in `promo/` and has no frontend dependencies. The current web app still starts with `npm start` and uses its existing routes and backend. Deploy the promo independently so existing accounts and web app links keep working. Leave the current domain in place until you decide where the coach workspace will live.
 

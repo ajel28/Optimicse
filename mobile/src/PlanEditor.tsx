@@ -3,7 +3,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { localDate } from '../training-api';
 import { addDays, fromKey, mondayOf, shortDate } from './dates';
-import { colors, intensityColor, radius, type } from './theme';
+import { colors, fonts, intensityColor, radius, type } from './theme';
 import { Button, Choices, Field, IconButton, Notice, Segments, ui } from './ui/controls';
 import Touch from './ui/Touch';
 import { applyTemplate } from '../plan-templates';
@@ -47,7 +47,7 @@ function Board({ plan, slot, onSlot, intensityAt, doneAt, moving, disabled }: {
           accessibilityLabel={[`Week ${week}, ${formatDate(date) || day}`, intensity ? intensity + ' session' : 'no session', done ? done + ' completed' : '', target ? 'move here' : ''].filter(Boolean).join(', ')}
           accessibilityState={{ selected: chosen }}
           style={[board.cell, intensity && { backgroundColor: intensityColor[intensity], borderColor: 'transparent' }, target && board.target, chosen && board.chosen]}>
-          <Text maxFontSizeMultiplier={1.2} style={[type.label, { color: intensity ? colors.onPrimary : date === today ? colors.primary : colors.faint, fontWeight: date === today ? '700' : '500' }]}>
+          <Text maxFontSizeMultiplier={1.2} style={[type.label, { color: intensity ? colors.onPrimary : date === today ? colors.primary : colors.faint, fontFamily: date === today ? fonts.bold : fonts.medium }]}>
             {date ? Number(date.slice(8)) : ''}</Text>
           {done > 0 && <View style={[board.done, { backgroundColor: intensity ? colors.onPrimary : colors.text }]} />}
         </Touch>;

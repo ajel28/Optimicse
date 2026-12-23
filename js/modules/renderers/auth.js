@@ -12,7 +12,7 @@ export function renderAuth() {
   if (state.user && !getAuthError()) return frame(`<h1>You’re signed in</h1><p>This is ${esc(displayName(state))}’s account.</p><p class="actions"><a class="button button--primary" href="#/training">See training</a><button class="button button--soft" id="logout-button" type="button">Sign out</button></p>`);
   const requested = new URLSearchParams(location.hash.split('?')[1]).get('role');
   const tab = (mode, label, on) => `<button type="button" id="${mode}-tab" data-auth-mode="${mode}" role="tab" aria-selected="${on}" aria-controls="${mode}-panel" tabindex="${on ? 0 : -1}">${label}</button>`;
-  return frame(`<h1>Your OptimiCSe account</h1>
+  return frame(`<h1>Your OPTIMICSE account</h1>
     <div class="tabs" role="tablist" aria-label="Account">${tab('login', 'Sign in', !requested)}${tab('signup', 'Create account', Boolean(requested))}</div>
     <div id="login-panel" class="form" role="tabpanel" aria-labelledby="login-tab" ${requested ? 'hidden' : ''}>
       <p>We’ll take you to our secure sign-in page. You can use your email or Google.</p>

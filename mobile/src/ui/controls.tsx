@@ -3,7 +3,7 @@ import { StyleSheet, Text, TextInput, View, type LayoutChangeEvent, type StylePr
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { colors, motion, radius, type } from '../theme';
+import { colors, fonts, motion, radius, type } from '../theme';
 import Icon, { type IconName } from './Icon';
 import Touch, { tick } from './Touch';
 
@@ -161,7 +161,7 @@ export const ui = StyleSheet.create({
   meter: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.softStrong },
   meterFill: { height: '100%', borderRadius: 4 },
   field: { gap: 7 },
-  input: { minHeight: 52, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.sunken, paddingHorizontal: 16, paddingVertical: 12, color: colors.text, fontSize: 17 },
+  input: { minHeight: 52, borderRadius: radius.control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.sunken, paddingHorizontal: 16, paddingVertical: 12, color: colors.text, fontFamily: fonts.regular, fontSize: 17 },
   multiline: { minHeight: 92, textAlignVertical: 'top' },
   prompt: { gap: 6, paddingVertical: 10 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 8 },

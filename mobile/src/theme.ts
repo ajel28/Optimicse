@@ -1,5 +1,9 @@
-import { Platform, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { Easing } from 'react-native-reanimated';
+import regular from '../assets/fonts/SpecialGothic_400Regular.ttf';
+import medium from '../assets/fonts/SpecialGothic_500Medium.ttf';
+import bold from '../assets/fonts/SpecialGothic_700Bold.ttf';
+import expanded from '../assets/fonts/SpecialGothicExpandedOne_400Regular.ttf';
 
 /** The same violet-on-night palette as the web app's css/variables.css. */
 export const colors = {
@@ -24,15 +28,17 @@ export const colors = {
 /** Intensity is the one thing color encodes on the calendar and the training block. */
 export const intensityColor = { light: colors.success, moderate: colors.primary, hard: colors.warning };
 
-const family = Platform.select({ ios: 'Helvetica Neue', web: '"Helvetica Neue", Helvetica, Arial, sans-serif', default: undefined });
+/** Each cut is its own family, so no style also sets fontWeight: that would fake a second bold on top. */
+export const fonts = { display: 'SpecialGothicExpandedOne', regular: 'SpecialGothic', medium: 'SpecialGothicMedium', bold: 'SpecialGothicBold' };
+export const fontFiles = { [fonts.display]: expanded, [fonts.regular]: regular, [fonts.medium]: medium, [fonts.bold]: bold };
 export const type = StyleSheet.create({
-  display: { fontFamily: family, fontSize: 46, lineHeight: 47, fontWeight: '700', letterSpacing: -2, color: colors.text },
-  title: { fontFamily: family, fontSize: 27, lineHeight: 31, fontWeight: '700', letterSpacing: -.9, color: colors.text },
-  heading: { fontFamily: family, fontSize: 19, lineHeight: 24, fontWeight: '700', letterSpacing: -.4, color: colors.text },
-  body: { fontFamily: family, fontSize: 16, lineHeight: 23, color: colors.muted },
-  strong: { fontFamily: family, fontSize: 16, lineHeight: 22, fontWeight: '700', letterSpacing: -.2, color: colors.text },
-  small: { fontFamily: family, fontSize: 14, lineHeight: 20, color: colors.faint },
-  label: { fontFamily: family, fontSize: 14, lineHeight: 19, fontWeight: '500', color: colors.muted },
+  display: { fontFamily: fonts.display, fontSize: 37, lineHeight: 41, letterSpacing: -.9, color: colors.text },
+  title: { fontFamily: fonts.display, fontSize: 22, lineHeight: 28, letterSpacing: -.3, color: colors.text },
+  heading: { fontFamily: fonts.bold, fontSize: 19, lineHeight: 24, color: colors.text },
+  body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 23, color: colors.muted },
+  strong: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 22, color: colors.text },
+  small: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.faint },
+  label: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 19, color: colors.muted },
 });
 
 export const radius = { control: 16, panel: 28, sheet: 34, pill: 999 };

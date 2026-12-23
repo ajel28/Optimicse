@@ -14,7 +14,7 @@ for(const search of ['?error=access_denied&error_description=Service+not+found&s
     const location={origin:'https://app.example.test',search,hash:'#/auth'};
     const replaced=[];let handled=false;
     const context=vm.createContext({
-      URLSearchParams,navigator:{onLine:true},document:{title:'OptimiCSe'},
+      URLSearchParams,navigator:{onLine:true},document:{title:'OPTIMICSE'},
       window:{location,history:{replaceState(state,title,url){replaced.push(url);}}},console:{warn(){},error(){}},
       getState:()=>({user:null}),setState(){},switchUser(){},
       async importModule(path){
