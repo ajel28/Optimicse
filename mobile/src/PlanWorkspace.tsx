@@ -1,16 +1,19 @@
-import useLiveUpdates from './useLiveUpdates';
-import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Text, View } from 'react-native';
-import { Link, useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { Alert, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
 import { useAuth0 } from 'react-native-auth0';
-import { colors, styles } from '../App';
 import { loadAccount, loadPreferences, request } from '../account-api';
-import { PlanAction } from './PlanControls';
-import { CoachPlanEditor, PlayerPlan } from './PlanEditor';
+import { CoachPlanEditor, PlayerPlan, type EditorFocus } from './PlanEditor';
 import TeamPanel, { type TeamAction } from './TeamPanel';
-import { errorText, type BlockPlan, type Member, type Role, type SharedSession, type Team } from './plan-model';
-
-import Calendar, { type Logged } from './Calendar';
+import { errorText, memberName, type BlockPlan, type Member, type Role, type SharedSession, type Team } from './plan-model';
+import Calendar from './Calendar';
+import DayAgenda from './DayAgenda';
+import { dayMarks, markFor, type Logged } from './day-marks';
+import { useScene } from './Scene';
+import useLiveUpdates from './useLiveUpdates';
+import { localDate } from '../training-api';
+import { Button, Loading, Notice, Pane, Prompt } from './ui/controls';
+import { thud } from './ui/Touch';
 
 type Snapshot = { logged?: Logged[] | null; role: Role | null; team: Team | null; roster: Member[]; shared: SharedSession[] | null; plan: BlockPlan | null };
 type GetCredentials = ReturnType<typeof useAuth0>['getCredentials'];
@@ -38,15 +41,15 @@ async function loadSnapshot(getCredentials: GetCredentials, role: Role | null): 
 
 export default function PlanWorkspace() {
   const { user, isLoading, getCredentials } = useAuth0();
-  if (isLoading) return <ActivityIndicator color={colors.primary} />;
-  if (!user) return <View style={styles.statusCard}>
-    <Text style={styles.description}>Sign in to see your weekly plan.</Text>
-    <Link href="/" style={styles.retryLabel}>Go to Home</Link>
-  </View>;
+  if (isLoading) return <Loading />;
+  if (!user) return <Prompt title="Sign in to see your plan" detail="Your coach’s training blocks and your calendar live here.">
+    <Button label="Go to Home" onPress={() => router.navigate('/')} />
+  </Prompt>;
   return <AccountPlan key={user.sub} getCredentials={getCredentials} />;
 }
 
 function AccountPlan({ getCredentials }: { getCredentials: GetCredentials }) {
+  const { day, setDay } = useScene();
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [editorVersion, setEditorVersion] = useState(0);
   const [dirty, setDirty] = useState(false);
@@ -56,11 +59,11 @@ function AccountPlan({ getCredentials }: { getCredentials: GetCredentials }) {
   const operation = useRef(false);
   const revision = useRef(0);
   const liveVersion = useLiveUpdates(!dirty && !busy);
+  const [focus, setFocus] = useState<EditorFocus>({ scope: '', slot: null });
   const unsaved = useRef(false);
 
   useFocusEffect(useCallback(() => {
     let active = true;
-
     async function update() {
       if (operation.current || unsaved.current) return;
       const startedAt = revision.current;
@@ -70,7 +73,6 @@ function AccountPlan({ getCredentials }: { getCredentials: GetCredentials }) {
         if (!active || revision.current !== startedAt || unsaved.current) return;
         setSnapshot(next);
         setNotice('');
-
       } catch {
         if (active && revision.current === startedAt) setNotice('Couldn’t load your plan. Try refreshing.');
       }
@@ -153,30 +155,44 @@ function AccountPlan({ getCredentials }: { getCredentials: GetCredentials }) {
       }
       const { payload } = await request(getCredentials, path, { method: 'PUT', body: { plan } });
       setSnapshot(current => current ? { ...current, plan: payload.plan } : current);
+      thud();
       setMessage('Training block saved.');
       return payload.plan as BlockPlan;
     }, 'Couldn’t save your plan. Your changes are still here.');
   }
 
-  if (!snapshot && !notice) return <ActivityIndicator color={colors.primary} />;
+  const coach = snapshot?.role === 'coach';
+  const logged = !snapshot?.team && coach ? undefined : coach ? snapshot?.shared : snapshot?.logged;
+  const marks = useMemo(() => dayMarks(snapshot?.plan, logged ?? []), [logged, snapshot?.plan]);
+  if (!snapshot && !notice) return <Loading label="Loading plan" />;
 
+  const whoFor = (sub: string | undefined) => {
+    if (!coach) return sub ? 'you' : 'the team';
+    const index = snapshot?.roster.findIndex(member => member.sub === sub) ?? -1;
+    return !sub ? 'the whole team' : index < 0 ? 'one player' : memberName(snapshot!.roster[index], index);
+  };
+  const sessions = markFor(marks, day).sessions;
+  const calendar = <Pane style={{ gap: 6 }}>
+    <Calendar day={day} onChange={setDay} marks={marks} startOpen={!coach} />
+    <DayAgenda day={day} marks={marks} whoFor={whoFor} empty={day >= localDate() ? 'Nothing planned.' : 'Nothing planned or logged.'}>
+      {sessions > 0 && <Notice tone="quiet">{sessions} {sessions === 1 ? 'session' : 'sessions'} {coach ? 'shared' : 'logged'}</Notice>}
+    </DayAgenda>
+    {snapshot && logged === null && <Notice>Logged sessions didn’t load. Refresh to try again.</Notice>}
+  </Pane>;
   return <>
-    {!busy && notice && <Text accessibilityLiveRegion="polite" style={styles.errorText}>{notice}</Text>}
-    {!busy && message && <Text accessibilityLiveRegion="polite" style={styles.description}>{message}</Text>}
-    {busy && <ActivityIndicator color={colors.primary} />}
-    <PlanAction label="Refresh plan" disabled={busy} onPress={refreshPlan} />
-    {snapshot && !snapshot.role && <View style={styles.statusCard}>
-      <Text style={styles.description}>Choose your account role to start using plans.</Text>
-      <Link href="/" style={styles.retryLabel}>Go to Home</Link>
-    </View>}
+    {!busy && notice ? <Notice>{notice}</Notice> : null}
+    {!busy && message ? <Notice tone="quiet">{message}</Notice> : null}
+    {snapshot && !snapshot.role && <Prompt title="Choose your role first" detail="Finish setup on Home to start using plans.">
+      <Button label="Go to Home" onPress={() => router.navigate('/')} />
+    </Prompt>}
     {snapshot?.role && <>
-      <Calendar plan={snapshot.plan} logged={snapshot.role === 'coach' ? (snapshot.team ? snapshot.shared : []) : snapshot.logged || []} />
+      {snapshot.team && coach && <CoachPlanEditor key={snapshot.team.id + ':' + editorVersion + ':' + snapshot.plan?.updatedAt} focus={focus} onFocus={setFocus} initialPlan={snapshot.plan} roster={snapshot.roster}
+        shared={snapshot.shared} disabled={busy} onDirty={setPlanDirty} onSave={save} />}
+      {(!coach || snapshot.team) && calendar}
+      {snapshot.team && !coach && <PlayerPlan key={snapshot.team.id} plan={snapshot.plan} day={day} onDay={setDay} />}
       <TeamPanel role={snapshot.role} team={snapshot.team} roster={snapshot.roster} shared={snapshot.shared}
         disabled={busy} planDirty={dirty} onAction={teamAction} />
-      {snapshot.team && (snapshot.role === 'coach'
-        ? <CoachPlanEditor key={snapshot.team.id + ':' + editorVersion + ':' + snapshot.plan?.updatedAt} initialPlan={snapshot.plan} roster={snapshot.roster}
-          shared={snapshot.shared} disabled={busy} onDirty={setPlanDirty} onSave={save} />
-        : <PlayerPlan key={snapshot.team.id} plan={snapshot.plan} />)}
     </>}
+    <View><Button kind="plain" icon="refresh" label={busy ? 'Updating…' : 'Refresh plan'} disabled={busy} onPress={refreshPlan} /></View>
   </>;
 }

@@ -1,23 +1,20 @@
 import { useCallback, useRef, useState } from 'react';
-import { Alert, Image, Linking, Pressable, Text, View } from 'react-native';
+import { Alert, Linking, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useAuth0 } from 'react-native-auth0';
+import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 import { loadAccount, loadPreferences, request } from '../account-api';
-import { styles } from '../App';
-import Section from './Section';
 import Nutrition, { type MealPlan } from './Nutrition';
-import field from '../assets/development-kyle.webp';
 import library from './drill-catalog.json';
+import { colors, type } from './theme';
+import { Button, Choices, IconButton, Notice, Pane, Segments } from './ui/controls';
+import { thud } from './ui/Touch';
 
 type Progress = { completed?: string[]; saved?: string[] };
 type Data = { drills?: Progress; meals?: MealPlan };
 type Snapshot = { data: Data; etag: string | null };
-const modes = ['Soccer', 'Basketball', 'Strength', 'Nutrition'];
-
-export function Choice({ title, active, onPress, disabled }: { title: string; active: boolean; onPress: () => void; disabled?: boolean }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected: active, disabled }} disabled={disabled} onPress={onPress}
-    style={[styles.choice, active && styles.selectedChoice]}><Text style={styles.choiceText}>{title}</Text></Pressable>;
-}
+const modes = ['Soccer', 'Basketball', 'Strength', 'Nutrition'] as const;
+const filters = ['All', 'Saved', 'Completed'] as const;
 
 export default function DrillLibrary() {
   const { user, getCredentials } = useAuth0();
@@ -25,8 +22,8 @@ export default function DrillLibrary() {
 }
 
 function Library({ signedIn, getCredentials }: { signedIn: boolean; getCredentials: Parameters<typeof loadPreferences>[0] }) {
-  const [mode, setMode] = useState('Soccer');
-  const [filter, setFilter] = useState('All');
+  const [mode, setMode] = useState<typeof modes[number]>('Soccer');
+  const [filter, setFilter] = useState<typeof filters[number]>('All');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState('');
   const [role, setRole] = useState<string | null>(null);
@@ -64,26 +61,43 @@ function Library({ signedIn, getCredentials }: { signedIn: boolean; getCredentia
   const saved = drills.saved || [];
   const choices = library.filter(d => d.mode === mode && (filter === 'All' || (filter === 'Saved' ? saved : completed).includes(d.id)));
   const disabled = busy || !snapshot?.etag;
-  return <Section title="Development lab">
-    <Image source={field} style={{ width: '100%', height: 145, borderRadius: 14, marginVertical: 14 }} accessibilityIgnoresInvertColors />
-    <View style={styles.choiceRow}>{modes.filter(m => player || m !== 'Nutrition').map(m => <Choice key={m} title={m} active={m === mode} onPress={() => setMode(m)} />)}</View>
-    {error ? <View><Text accessibilityLiveRegion="polite" style={styles.errorText}>{error}</Text><Choice title="Reload my data" active={false} onPress={() => setRefresh(n => n + 1)} /></View> : null}
-    {player && mode === 'Nutrition' ? <Nutrition plan={snapshot?.data.meals} disabled={disabled} save={meals => save({ meals })} /> : <>
-      <Text accessibilityRole="header" style={styles.featureTitle}>Drill library</Text>
-      {player && <View style={styles.choiceRow}>{['All','Saved','Completed'].map(f => <Choice key={f} title={f} active={filter === f} onPress={() => setFilter(f)} />)}</View>}
-      {choices.length === 0 && <Text style={styles.description}>No {filter.toLowerCase()} drills for this activity.</Text>}
-      {choices.map(d => <View key={d.id} style={styles.statusCard}>
-        <Text style={styles.eyebrow}>{d.level}</Text>
-        <Text accessibilityRole="header" style={styles.featureTitle}>{d.title}</Text>
-        <Text style={styles.description}>{d.description}</Text>
-        <Text style={styles.description}>{d.areas.join(' · ')}</Text>
-        <Pressable accessibilityRole="link" style={styles.retry} onPress={() => Linking.openURL(d.source).catch(() => Alert.alert('Couldn’t open this resource'))}><Text style={styles.retryLabel}>{d.publisher} ↗</Text></Pressable>
-        {player && <View style={styles.choiceRow}>{(['saved','completed'] as const).map(key => {
-          const ids = drills[key] || []; const on = ids.includes(d.id);
-          const title = key === 'saved' ? (on ? 'Saved' : 'Save drill') : (on ? 'Completed' : 'Mark complete');
-          return <Choice key={key} title={title} active={on} disabled={disabled} onPress={() => void save({drills: {...drills, [key]: on ? ids.filter(id => id !== d.id) : [...ids, d.id]}})} />;
-        })}</View>}
-      </View>)}
-    </>}
-  </Section>;
+  const mark = (id: string, key: 'saved' | 'completed') => {
+    const ids = drills[key] || [];
+    if (key === 'completed' && !ids.includes(id)) thud();
+    void save({ drills: { ...drills, [key]: ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id] } });
+  };
+  return <>
+    <Choices options={modes.filter(m => player || m !== 'Nutrition')} value={mode} onChange={setMode} />
+    {error ? <View><Notice>{error}</Notice><Button kind="plain" icon="refresh" label="Reload my data" onPress={() => setRefresh(n => n + 1)} /></View> : null}
+    {player && mode === 'Nutrition' ? <Nutrition plan={snapshot?.data.meals} disabled={disabled} save={meals => save({ meals })} /> : <View style={{ gap: 16 }}>
+      {player && <Segments options={filters} value={filter} onChange={setFilter} />}
+      {choices.length === 0 && <Text style={type.body}>{filter === 'Saved' ? 'Drills you bookmark show up here.' : filter === 'Completed' ? 'Drills you mark complete show up here.' : 'No drills for this activity yet.'}</Text>}
+      {choices.map(d => {
+        const isSaved = saved.includes(d.id), isDone = completed.includes(d.id);
+        return <Animated.View key={d.id} entering={FadeIn.duration(260)} layout={LinearTransition.duration(260)}><Pane style={{ gap: 14 }}>
+          <View style={drill.top}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={type.small}>{d.level}, {d.duration.toLowerCase()}</Text>
+              <Text accessibilityRole="header" style={type.title}>{d.title}</Text>
+            </View>
+            {player && <IconButton icon={isSaved ? 'bookmarked' : 'bookmark'} label={isSaved ? 'Remove from saved' : 'Save drill'} selected={isSaved} disabled={disabled} onPress={() => mark(d.id, 'saved')} />}
+          </View>
+          <Text style={type.body}>{d.description}</Text>
+          <View style={drill.areas}>{d.areas.map(area => <Text key={area} style={[type.label, drill.area]}>{area}</Text>)}</View>
+          <View style={drill.actions}>
+            {player && <Button grow kind={isDone ? 'primary' : 'soft'} icon="check" label={isDone ? 'Completed' : 'Complete'} accessibilityLabel={isDone ? 'Completed. Tap to undo' : 'Mark complete'} disabled={disabled} onPress={() => mark(d.id, 'completed')} />}
+            <Button grow kind="soft" icon="open" label="Guide" accessibilityLabel={'Open the guide from ' + d.publisher}
+              onPress={() => { Linking.openURL(d.source).catch(() => Alert.alert('Couldn’t open this guide')); }} />
+          </View>
+        </Pane></Animated.View>;
+      })}
+    </View>}
+  </>;
 }
+
+const drill = StyleSheet.create({
+  top: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  areas: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  area: { paddingHorizontal: 11, paddingVertical: 5, borderRadius: 999, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, color: colors.muted },
+  actions: { flexDirection: 'row', gap: 10 },
+});
