@@ -84,6 +84,8 @@ Open http://localhost:4173/?qaRole=player#/training or http://localhost:4173/?qa
 
 `render.yaml` uses Node and binds to `0.0.0.0`. Set Auth0 variables, a durable `DATABASE_URL`, and environment secrets in the hosting provider. `.env`, account data, private datasets/models and maps are ignored by Git and excluded from public serving. Never deploy a repository-wide generic static file server.
 
+To serve the site from its own domain, connect the domain in the hosting provider, add it to the Auth0 web application (callback and logout `https://your-domain/`, web origin and CORS origin `https://your-domain`), confirm sign-in works there, and only then set `SITE_URL=https://your-domain`. Link previews then use that address, and pages opened at the `onrender.com` address redirect to it. `/api` keeps answering at both, so app builds that point at the old address continue to work. `AUTH0_AUDIENCE` is an identifier, not an address; do not change it.
+
 Use one app process with the current in-memory rate limits/event subscriptions and read/modify/write serialization. Multiple replicas require shared rate limiting/pubsub and database locking first. JSON files on ephemeral hosting are not durable; use PostgreSQL for deployed accounts. Set `TRUST_PROXY_HOPS` only to the known number of trusted proxies, and `ALLOWED_ORIGINS` only to explicitly permitted native origins.
 
 The PWA caches an explicit content-versioned public shell. It never caches authenticated requests, API responses, auth callbacks or query-bearing navigation. Offline account data remains in per-account localStorage; signing in and remote sync require a connection. An optimized, locally generated sports image is labeled as such; it does not depict real user activity.
